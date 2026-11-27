@@ -378,18 +378,164 @@ The rejection threshold avoids modulo bias. Startup/shutdown logs outside a requ
 
 The logger owns `time`, `level`, `transaction_id`, `caller`, and `message`. `time` includes the full date, hour/minute/second, exactly three millisecond digits and timezone, e.g. `2026-11-16T20:13:54.382+09:00`. For Zerolog, configure `TimeFieldFormat = "2006-01-02T15:04:05.000Z07:00"` and `TimestampFunc` in the same zone at startup; attach timestamp/caller hooks once at construction.
 
-**Automatic `caller`:** project-relative source path, line and function at the actual logging call, e.g. `internal/adapter/in/http/handler/user.go:92 UserHandler.Create`. Capture it at emission, not logger construction; callers never type a location string. Configure the library's caller formatter (`CallerMarshalFunc` with `runtime.FuncForPC` in Zerolog) and source-path mapping. Account for each supported logging wrapper's stack depth (`CallerSkipFrame`/`CallerWithSkipFrameCount`), without changing a global skip count per request. Check direct and wrapped calls, including optimized builds. Caller is where the log was emitted, **not** the original error site.
+**Field order (required baseline):** `time`, `level`, `transaction_id`, `method`, `route`, `status`, `response_code`, `duration_ms`, `message`, `caller`, then call-specific detail such as `error` (only on failure records) in call order; omit absent keys. Zerolog writes `level` first and hook fields and `message` last, so wrap the concurrency-safe writer once: `zerolog.New(logger.NewOrderedWriter(zerolog.SyncWriter(os.Stdout)))`. This `internal/pkg/logger/ordered_writer.go` (imports `errors`, `io`, `sync`) byte-scans compact Zerolog output, adding ~270 ns and no allocations per record; it relies on the collision and nested-value rejection below:
+
+```go
+var fieldOrder = [...]string{"time", "level", "transaction_id", "method", "route",
+    "status", "response_code", "duration_ms", "message", "caller"}
+
+var (
+    errNotFlat = errors.New("log record is not a compact flat JSON object")
+    bufPool    = sync.Pool{New: func() any { b := make([]byte, 0, 512); return &b }}
+)
+
+// field is the byte range of one `"key":value` pair; end 0 means absent.
+type field struct{ start, end int }
+
+type orderedWriter struct{ out io.Writer }
+
+// NewOrderedWriter reorders compact, flat Zerolog records; out must be concurrency-safe.
+func NewOrderedWriter(out io.Writer) io.Writer { return orderedWriter{out: out} }
+
+func (w orderedWriter) Write(p []byte) (int, error) {
+    var known [len(fieldOrder)]field
+    var restStore [16]field
+    rest := restStore[:0]
+    if len(p) < 2 || p[0] != '{' {
+        return 0, errNotFlat
+    }
+    i := 1
+    for i < len(p) && p[i] == '"' {
+        ke := stringEnd(p, i)
+        if ke < 0 || ke+1 >= len(p) || p[ke+1] != ':' {
+            return 0, errNotFlat
+        }
+        ve := valueEnd(p, ke+2)
+        if ve < 0 {
+            return 0, errNotFlat
+        }
+        slot := -1
+        for j, name := range fieldOrder {
+            if string(p[i+1:ke]) == name {
+                slot = j
+                break
+            }
+        }
+        if slot >= 0 {
+            known[slot] = field{i, ve}
+        } else {
+            rest = append(rest, field{i, ve})
+        }
+        if i = ve; i < len(p) && p[i] == ',' {
+            i++
+        }
+    }
+    if i >= len(p) || p[i] != '}' {
+        return 0, errNotFlat
+    }
+    bp := bufPool.Get().(*[]byte)
+    buf := append((*bp)[:0], '{')
+    add := func(f field) {
+        if f.end == 0 {
+            return
+        }
+        if len(buf) > 1 {
+            buf = append(buf, ',')
+        }
+        buf = append(buf, p[f.start:f.end]...)
+    }
+    for _, f := range known {
+        add(f)
+    }
+    for _, f := range rest {
+        add(f)
+    }
+    buf = append(buf, '}', '\n')
+    _, err := w.out.Write(buf)
+    *bp = buf
+    bufPool.Put(bp)
+    if err != nil {
+        return 0, err
+    }
+    return len(p), nil
+}
+
+// stringEnd returns the index of the closing quote of the string opening at i, or -1.
+func stringEnd(p []byte, i int) int {
+    for j := i + 1; j < len(p); j++ {
+        if p[j] == '\\' {
+            j++
+        } else if p[j] == '"' {
+            return j
+        }
+    }
+    return -1
+}
+
+// valueEnd returns the index just past the scalar value starting at i, or -1.
+func valueEnd(p []byte, i int) int {
+    if i >= len(p) || p[i] == '{' || p[i] == '[' {
+        return -1
+    }
+    if p[i] == '"' {
+        if e := stringEnd(p, i); e >= 0 {
+            return e + 1
+        }
+        return -1
+    }
+    j := i
+    for j < len(p) && p[j] != ',' && p[j] != '}' {
+        j++
+    }
+    if j == i {
+        return -1
+    }
+    return j
+}
+```
+
+**Automatic `caller`:** file base name, line and function at the actual logging call, e.g. `user.go:92 UserHandler.Create`, with no directory path and no package prefix. Capture it at emission, not logger construction; callers never type a location string. Set the Zerolog formatter once at startup; imports: `path/filepath`, `runtime`, `strconv`, `strings`:
+
+```go
+var receiverMarks = strings.NewReplacer("(*", "", ")", "")
+
+// callerName turns ".../handler.(*UserHandler).Create" into "UserHandler.Create".
+func callerName(pc uintptr, file string, line int) string {
+    name := ""
+    if fn := runtime.FuncForPC(pc); fn != nil {
+        name = fn.Name()
+        name = name[strings.LastIndexByte(name, '/')+1:]
+        if i := strings.Index(name, ".func"); i >= 0 && i+5 < len(name) && name[i+5] >= '0' && name[i+5] <= '9' {
+            // Closures report their enclosing function; inlining may prefix its caller.
+            parts := strings.Split(name[:i], ".")
+            name = parts[len(parts)-1]
+            if len(parts) > 2 && strings.HasPrefix(parts[len(parts)-2], "(") {
+                name = parts[len(parts)-2] + "." + name
+            }
+        } else {
+            name = name[strings.IndexByte(name, '.')+1:]
+        }
+        name = receiverMarks.Replace(name)
+    }
+    return filepath.Base(file) + ":" + strconv.Itoa(line) + " " + name
+}
+
+// at startup: zerolog.CallerMarshalFunc = callerName
+```
+
+Account for each supported logging wrapper's stack depth (`CallerSkipFrame`/`CallerWithSkipFrameCount`), without changing a global skip count per request. Check direct and wrapped calls, including optimized builds. Caller is where the log was emitted, **not** the original error site.
 
 **Additional information is caller input, not an output object.** Accept developer-selected string/number/boolean/null fields and merge them at the top level. Do not automatically serialize structs, error graphs, request/job payloads or arbitrary user-selected keys. Additional fields cannot overwrite the five owned fields, inherited context fields, or each other; reject collisions before emission, never emit duplicate JSON keys or rely on last-wins decoding. Reject nested values rather than stringify them. Use existing typed logger APIs for literal fields; only a helper accepting a field collection needs the collision/type checks.
 
-HTTP boundaries supply known `method`, normalized `route`, numeric `status`, `response_code` string when applicable, and numeric `duration_ms`; workers do not fabricate HTTP fields. `operation` and `query` are not log fields: use `caller` to locate the call. Do not require `error_phase`, `error_code`, `error_message`, `error_source`, a database-state object, or an `additional_info` object. Error/detail fields such as `error`, `timeout_ms` or `attempt` are explicitly chosen for that call, not a mandatory diagnostic schema.
+HTTP boundaries supply known `method`, normalized `route`, numeric `status`, `response_code` string when applicable, and integer-millisecond `duration_ms`; workers do not fabricate HTTP fields. `operation` and `query` are not log fields: use `caller` to locate the call. Do not require `error_phase`, `error_code`, `error_message`, `error_source`, a database-state object, or an `additional_info` object. Detail fields such as `error` are explicitly chosen for that call, not a mandatory diagnostic schema.
 
 Retain the actual diagnostic content after redaction, not just `category=internal` or a generic failure label. A known-safe cause may be attached as `error`; unknown foreign error strings require adapter-aware sanitization, with only verified safe details retained. Exclude raw ID paths, request bodies, auth/cookies, DSNs, SQL parameters, email/payment data and credentials. Public response messages remain separately sanitized. Logging helpers cannot make arbitrary text safe merely by JSON-escaping it; apply access/retention policy.
 
-Illustrative emitted record; `caller` is runtime-derived, and `error`/`timeout_ms` are supplied by the owning log call:
+Illustrative emitted records for one failed request: the owning failure record, then the middleware access record. `caller` is runtime-derived; `error` is supplied by the owning log call:
 
 ```json
-{"time":"2026-11-16T20:13:54.382+09:00","level":"error","transaction_id":"20261116201353364a7K2m","caller":"internal/adapter/in/http/handler/user.go:92 UserHandler.Create","message":"User creation failed","method":"POST","route":"/users","status":503,"duration_ms":1018,"error":"pq: canceling statement due to statement timeout","timeout_ms":1000}
+{"time":"2026-11-16T20:13:54.382+09:00","level":"error","transaction_id":"20261116201353364a7K2m","message":"User creation failed","caller":"user.go:92 UserHandler.Create","error":"pq: canceling statement due to statement timeout"}
+{"time":"2026-11-16T20:13:54.383+09:00","level":"info","transaction_id":"20261116201353364a7K2m","method":"POST","route":"/users","status":503,"response_code":"0503","duration_ms":1018,"message":"http request completed","caller":"http_logger.go:41 RequestLogger"}
 ```
 
 **Single failure-diagnostic owner:** each HTTP, worker/job or CLI execution logs once at its inbound boundary **or** framework final handler, never both. Domain/services/providers/repositories/outbound adapters enrich and return preserved errors **without logging**, at any level. Explicit project exceptions still name one owner (e.g. lifecycle failure with no inbound boundary). Access records, metrics and required audit are distinct signals.
@@ -405,7 +551,6 @@ Inbound Zerolog field-shape fragment using the already configured context logger
 ```go
 zerolog.Ctx(ctx).Error().
     Str("error", safeCause).
-    Int("timeout_ms", timeoutMS).
     Msg("User creation failed")
 ```
 
@@ -413,7 +558,7 @@ Choose error for unexpected execution failures, warn for actionable expected deg
 
 **Metrics:** bounded route/method/status/operation/category labels, never user/email/trace/key/URL/provider messages. Measure request/dependency latency/errors, DB pool wait/use and worker saturation; adopted async features add oldest backlog, attempts, mismatches, poison depth and unknown/reconciliation age. Alert on actionable impact/backlog. Sampling cannot erase required audit evidence.
 
-**Verify:** success/denial/input/provider/panic telemetry; one diagnostic at each supported inbound kind; exact ID shape, millisecond padding, shared response/log identity and no header takeover; direct/wrapped caller file/line/function; one physical JSON line with unique top-level scalar keys; collision/nested-value rejection; known-safe diagnostic detail retained without synthetic secret/PII leakage. Keep access/metrics/audit distinct, labels bounded across random IDs and outbox causation separate from transaction guarantees.
+**Verify:** success/denial/input/provider/panic telemetry; one diagnostic at each supported inbound kind; exact ID shape, millisecond padding, shared response/log identity and no header takeover; direct/wrapped caller file/line/function; one physical JSON line with unique top-level scalar keys in the required field order; collision/nested-value rejection; known-safe diagnostic detail retained without synthetic secret/PII leakage. Keep access/metrics/audit distinct, labels bounded across random IDs and outbox causation separate from transaction guarantees.
 
 ## 7. Health endpoints describe traffic eligibility, not business success
 

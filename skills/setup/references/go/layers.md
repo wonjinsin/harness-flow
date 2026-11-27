@@ -624,9 +624,7 @@ func RequestLogger(log zerolog.Logger) func(http.Handler) http.Handler {
                 }
                 event := requestLog.Info().
                     Str("method", r.Method).
-                    Int("bytes", ww.BytesWritten()).
-                    Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).
-                    Bool("canceled", r.Context().Err() != nil)
+                    Int64("duration_ms", time.Since(started).Milliseconds())
                 if status != 0 {
                     event.Int("status", status).Str("response_code", fmt.Sprintf("%04d", status))
                 }
