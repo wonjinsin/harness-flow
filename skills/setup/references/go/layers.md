@@ -201,10 +201,10 @@ The first merges transport/storage with domain; the second bypasses construction
 
 ## 3. Application service: coordinate, do not translate protocols
 
-Place this fragment in `internal/core/service/usecase/user.go`, in the flat `usecase` package. `UserUseCase` and `NewUserUseCase` name the implementation and constructor; the implementation satisfies `inport.UserUseCase`. Returning an inbound interface is this example's convention; a concrete constructor return is also valid when the caller still depends on the boundary it needs.
+Place this fragment in `internal/core/service/orchestration/user.go`, in the flat `orchestration` package. `UserOrchestrator` and `NewUserOrchestrator` name the implementation and constructor; the implementation satisfies `inport.UserUseCase`. Returning an inbound interface is this example's convention; a concrete constructor return is also valid when the caller still depends on the boundary it needs.
 
 ```go
-package usecase
+package orchestration
 
 import (
     "context"
@@ -217,19 +217,19 @@ import (
     outport "example.com/app/internal/core/port/out"
 )
 
-type UserUseCase struct {
+type UserOrchestrator struct {
     userProvider outport.UserProvider
     userRepo     outport.UserRepository
     now          func() time.Time
 }
 
-func NewUserUseCase(userProvider outport.UserProvider, userRepo outport.UserRepository, now func() time.Time) inport.UserUseCase {
-    return &UserUseCase{userProvider: userProvider, userRepo: userRepo, now: now}
+func NewUserOrchestrator(userProvider outport.UserProvider, userRepo outport.UserRepository, now func() time.Time) inport.UserUseCase {
+    return &UserOrchestrator{userProvider: userProvider, userRepo: userRepo, now: now}
 }
 
-var _ inport.UserUseCase = (*UserUseCase)(nil)
+var _ inport.UserUseCase = (*UserOrchestrator)(nil)
 
-func (s *UserUseCase) CreateUser(ctx context.Context, cmd command.CreateUserCommand) (*domain.User, error) {
+func (s *UserOrchestrator) CreateUser(ctx context.Context, cmd command.CreateUserCommand) (*domain.User, error) {
     if err := ctx.Err(); err != nil {
         return nil, err
     }
@@ -244,7 +244,7 @@ func (s *UserUseCase) CreateUser(ctx context.Context, cmd command.CreateUserComm
     return created, nil
 }
 
-func (s *UserUseCase) GetUser(ctx context.Context, id int) (*domain.User, error) {
+func (s *UserOrchestrator) GetUser(ctx context.Context, id int) (*domain.User, error) {
     if id <= 0 {
         return nil, inport.ErrInvalidInput
     }
@@ -255,7 +255,7 @@ func (s *UserUseCase) GetUser(ctx context.Context, id int) (*domain.User, error)
     return u, nil
 }
 
-func (s *UserUseCase) ListUsers(ctx context.Context, q inport.ListUsersQuery) (inport.UserPage, error) {
+func (s *UserOrchestrator) ListUsers(ctx context.Context, q inport.ListUsersQuery) (inport.UserPage, error) {
     q, err := q.Normalize()
     if err != nil {
         return inport.UserPage{}, err
@@ -280,7 +280,7 @@ The example query policy is default 50, max 100, offset max 100000—not univers
 and a hypothetical global `persistence` registry):
 
 ```go
-func (s *UserUseCase) CreateUser(_ context.Context, req dto.CreateUserRequest) (*ent.User, error) {
+func (s *UserOrchestrator) CreateUser(_ context.Context, req dto.CreateUserRequest) (*ent.User, error) {
     client := persistence.GlobalClient()
     return client.User.Create().SetName(req.Name).SetEmail(req.Email).
         Save(context.Background())
@@ -320,7 +320,7 @@ type UserListResponse struct {
 }
 ```
 
-Use the shared `utils.StandardResponse` and `utils.Respond` (`internal/pkg/utils/http.go`) for [architecture's default envelope](architecture.md#4-exact-responsibility-and-file-decisions). Errors use its top-level `message` and `result:null`, not a separate error DTO. Existing helper relocation requires an explicit migration. Exposing `Email` is an API/access decision; protected lists may need narrower responses.
+Use the shared `httpresponse.StandardResponse` and `httpresponse.Respond` (`internal/pkg/httpresponse/http.go`) for [architecture's default envelope](architecture.md#4-exact-responsibility-and-file-decisions). Errors use its top-level `message` and `result:null`, not a separate error DTO. Existing helper relocation requires an explicit migration. Exposing `Email` is an API/access decision; protected lists may need narrower responses.
 
 Put conversion in the **HTTP** mapper `internal/adapter/in/http/dto/user_mapper.go`:
 
@@ -377,7 +377,7 @@ func ToCommand(req CreateUserRequest, repo outport.UserRepository) command.Creat
 
 ## 5. HTTP controller: bounded decode, use-case call, safe response
 
-`internal/adapter/in/http/handler/user.go` owns parsing/status/headers and depends on the inbound port. These shared-package controller fragments import standard `context`, `encoding/json`, `errors`, `io`, `mime`, `net/http`, `strconv`; Chi; Zerolog; `dto`, `domain`, `inport`, `outport`; and existing `utils`. Middleware below installs the request logger.
+`internal/adapter/in/http/handler/user.go` owns parsing/status/headers and depends on the inbound port. These shared-package controller fragments import standard `context`, `encoding/json`, `errors`, `io`, `mime`, `net/http`, `strconv`; Chi; Zerolog; `dto`, `domain`, `inport`, `outport`; and existing `httpresponse`. Middleware below installs the request logger.
 
 ```go
 type UserController struct {
@@ -400,7 +400,7 @@ func (c *UserController) CreateUser(w http.ResponseWriter, r *http.Request) {
         return
     }
     w.Header().Set("Location", "/users/"+strconv.Itoa(u.ID))
-    utils.Respond(w, r, http.StatusCreated, "User created", dto.ToUserResponse(u))
+    httpresponse.Respond(w, r, http.StatusCreated, "User created", dto.ToUserResponse(u))
 }
 
 func (c *UserController) GetUser(w http.ResponseWriter, r *http.Request) {
@@ -414,7 +414,7 @@ func (c *UserController) GetUser(w http.ResponseWriter, r *http.Request) {
         c.fail(w, r, err)
         return
     }
-    utils.Respond(w, r, http.StatusOK, "User retrieved", dto.ToUserResponse(u))
+    httpresponse.Respond(w, r, http.StatusOK, "User retrieved", dto.ToUserResponse(u))
 }
 ```
 
@@ -496,11 +496,11 @@ func (c *UserController) fail(w http.ResponseWriter, r *http.Request, err error)
     if status >= 500 {
         zerolog.Ctx(r.Context()).Error().Err(err).Str("category", code).Msg("request failed")
     }
-    utils.Respond(w, r, status, message, nil)
+    httpresponse.Respond(w, r, status, message, nil)
 }
 ```
 
-Shared renderer in `internal/pkg/utils/http.go`; imports: `encoding/json`, `fmt`, `net/http`, `strconv`, Zerolog, and `appLog` for `internal/pkg/logger`'s typed transaction-ID accessor from [security §6](security-and-operations.md#6-logging-traces-metrics-and-audit-have-different-jobs):
+Shared renderer in `internal/pkg/httpresponse/http.go`; imports: `encoding/json`, `fmt`, `net/http`, `strconv`, Zerolog, and `appLog` for `internal/pkg/logger`'s typed transaction-ID accessor from [security §6](security-and-operations.md#6-logging-traces-metrics-and-audit-have-different-jobs):
 
 ```go
 type StandardResponse struct {
@@ -564,7 +564,7 @@ json.NewEncoder(w).Encode(row)
 
 ### Router
 
-Place this fragment in `internal/adapter/in/http/router.go`, using standard `net/http`, `chi`, the custom middleware package as `httpmw`, `handler`, `inport`, `utils`, and `zerolog` imports.
+Place this fragment in `internal/adapter/in/http/router.go`, using standard `net/http`, `chi`, the custom middleware package as `httpmw`, `handler`, `inport`, `httpresponse`, and `zerolog` imports.
 
 ```go
 package http
@@ -574,10 +574,10 @@ func NewRouter(userUseCase inport.UserUseCase, log zerolog.Logger) *chi.Mux {
     r.Use(httpmw.RequestLogger(log))
     r.Use(httpmw.Recoverer)
     r.NotFound(func(w http.ResponseWriter, req *http.Request) {
-        utils.Respond(w, req, http.StatusNotFound, "Route not found", nil)
+        httpresponse.Respond(w, req, http.StatusNotFound, "Route not found", nil)
     })
     r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
-        utils.Respond(w, req, http.StatusMethodNotAllowed, "Method not allowed", nil)
+        httpresponse.Respond(w, req, http.StatusMethodNotAllowed, "Method not allowed", nil)
     })
 
     healthController := handler.NewHealthController()
@@ -595,11 +595,11 @@ func NewRouter(userUseCase inport.UserUseCase, log zerolog.Logger) *chi.Mux {
 
 Routes preserve `GET /healthz`, `POST /users/`, `GET /users/`, `GET /users/{id}`. Redirect/slash normalization is not implicit. Before configuring CORS origins/credentials, forwarded-IP trust, or client-provided correlation headers, read [security and operations](security-and-operations.md). Never trust arbitrary `RealIP` forwarding headers.
 
-Registration order matters: the execution-ID/logger middleware wraps recovery, which wraps authentication/handlers. Framework rejections and the health handler also use `utils.Respond`; default text errors are not the JSON API contract. Framework timeout cannot stop context-ignoring I/O; request budgets and server timeouts are distinct.
+Registration order matters: the execution-ID/logger middleware wraps recovery, which wraps authentication/handlers. Framework rejections and the health handler also use `httpresponse.Respond`; default text errors are not the JSON API contract. Framework timeout cannot stop context-ignoring I/O; request budgets and server timeouts are distinct.
 
 ### Request-scoped logger and access-log ownership
 
-These fragments belong in `internal/adapter/in/http/middleware/http_logger.go` and `recovery.go`, with standard `fmt`, `net/http`, `time`, Chi, Chi middleware as `chimw`, Zerolog, `utils`, and `appLog` for `internal/pkg/logger` from [security §6](security-and-operations.md#6-logging-traces-metrics-and-audit-have-different-jobs). The injected logger already has timestamp/caller hooks and a concurrency-safe JSON writer. Chi's response wrapper preserves its supported optional HTTP interfaces.
+These fragments belong in `internal/adapter/in/http/middleware/http_logger.go` and `recovery.go`, with standard `fmt`, `net/http`, `time`, Chi, Chi middleware as `chimw`, Zerolog, `httpresponse`, and `appLog` for `internal/pkg/logger` from [security §6](security-and-operations.md#6-logging-traces-metrics-and-audit-have-different-jobs). The injected logger already has timestamp/caller hooks and a concurrency-safe JSON writer. Chi's response wrapper preserves its supported optional HTTP interfaces.
 
 ```go
 func RequestLogger(log zerolog.Logger) func(http.Handler) http.Handler {
@@ -609,7 +609,7 @@ func RequestLogger(log zerolog.Logger) func(http.Handler) http.Handler {
             id, err := appLog.NewTransactionID(time.Now())
             if err != nil {
                 zerolog.Ctx(r.Context()).Error().Msg("transaction ID generation failed")
-                utils.Respond(w, r, http.StatusServiceUnavailable, "Service temporarily unavailable", nil)
+                httpresponse.Respond(w, r, http.StatusServiceUnavailable, "Service temporarily unavailable", nil)
                 return
             }
             ctx := appLog.WithTransactionID(r.Context(), id)
@@ -660,7 +660,7 @@ func Recoverer(next http.Handler) http.Handler {
             if ww.Status() != 0 || r.Context().Err() != nil {
                 panic(http.ErrAbortHandler)
             }
-            utils.Respond(ww, r, http.StatusInternalServerError, "Internal server error", nil)
+            httpresponse.Respond(ww, r, http.StatusInternalServerError, "Internal server error", nil)
         }()
         next.ServeHTTP(ww, r)
     })
@@ -862,7 +862,7 @@ Only pgx SQLSTATE `23505` on `users_email_key` means email conflict here—not e
 
 Pass `ctx` to every terminal Ent call; no stored context, `Background`, or panic-on-error `SaveX`/`AllX`. Providers read and repositories write directly through generated Ent, without forwarding through each other/another DAO.
 
-Before atomic multi-adapter work, read [data and transactions](data-and-transactions.md): existing injected adapters resolve `txCtx` per call to `tx.Client()`, base only when scope is absent; invalid/expired/foreign scopes fail closed. `db` owns lifecycle/binding, workflow owns owner/tenant checks/locks. No field swaps, repository bundles, owner-policy-specific runners, outer-context or captured-root I/O.
+Before atomic multi-adapter work, read [data and transactions §2](data-and-transactions.md#2-application-owned-atomicity-without-a-root-client-escape): existing injected adapters resolve `txCtx` per call to `tx.Client()`, base only when scope is absent; invalid/expired/foreign scopes fail closed. Runner, precondition-step and fencing rules live there. No field swaps, outer-context or captured-root I/O.
 
 **Wrong persistence** (independent invalid contrasts; `err`/`rows` are query results
 and `dto` is the HTTP package that persistence must not import):
@@ -925,7 +925,7 @@ func (c *UserController) ListUsers(w http.ResponseWriter, r *http.Request) {
         c.fail(w, r, err)
         return
     }
-    utils.Respond(w, r, http.StatusOK, "Users retrieved", dto.ToUserListResponse(page))
+    httpresponse.Respond(w, r, http.StatusOK, "Users retrieved", dto.ToUserListResponse(page))
 }
 ```
 
@@ -1014,16 +1014,16 @@ Success transfers driver/database-close ownership to the Ent client; failed ping
 
 ### `pkg` is not a business backdoor
 
-Retain cohesive `internal/pkg/{constants,errors,logger,utils}` mechanics, not another service layer:
+Retain cohesive `internal/pkg/{constants,errors,logger,httpresponse}` mechanics, not another service layer:
 
 - Shared stable constants only; user policy stays domain-owned, HTTP symbols must not pull transport into core.
 - One cause-retaining error mechanism; domain/port categories may remain with their owners.
 - Logger construction/typed context integration, not per-transition domain logging or a global repository registry.
-- Reused helpers only: no `utils.ExecuteUseCase(any)`, SQL/DTO mapping, or central validation bag. Mechanical email normalization does not transfer ownership of identity policy out of domain.
+- Reused helpers only: no generic `ExecuteUseCase(any)`, SQL/DTO mapping, or central validation bag. Mechanical email normalization does not transfer ownership of identity policy out of domain.
 
 ### Composition selects all concrete adapters
 
-`cmd/api/main.go` knows concrete adapter and use-case constructors for ordinary wiring. This fragment is inside a startup function whose `startupCtx`, validated `cfg`, and root `log` are already in scope. Standard imports include `fmt`/`time`; `db`, `provider`, and `repository` import matching `internal/adapter/out/persistence/postgres/` packages; `usecase` imports `internal/core/service/usecase`; `httpadapter` aliases the HTTP adapter.
+`cmd/api/main.go` knows concrete adapter, orchestrator and worker constructors for ordinary wiring. This fragment is inside a startup function whose `startupCtx`, validated `cfg`, and root `log` are already in scope. Standard imports include `fmt`/`time`; `db`, `provider`, and `repository` import matching `internal/adapter/out/persistence/postgres/` packages; `orchestration` imports `internal/core/service/orchestration`; `httpadapter` aliases the HTTP adapter.
 
 ```go
 client, err := db.NewEntClient(startupCtx, cfg.Database)
@@ -1038,8 +1038,8 @@ defer func() {
 
 userProvider := provider.NewUserProvider(client)
 userRepo := repository.NewUserRepository(client)
-userUseCase := usecase.NewUserUseCase(userProvider, userRepo, time.Now)
-router := httpadapter.NewRouter(userUseCase, log)
+userOrchestrator := orchestration.NewUserOrchestrator(userProvider, userRepo, time.Now)
+router := httpadapter.NewRouter(userOrchestrator, log)
 ```
 
 Complete `http.Server`, readiness, startup failure propagation, and bounded shutdown using [security and operations](security-and-operations.md). This is wiring, not a full `main`: no child-goroutine `log.Fatal` that bypasses defers. Review invalid config, driver registration, bounded ping, failed-creation cleanup, and directly constructible test dependencies; reuse existing lifecycle conventions rather than adding another loader/container.

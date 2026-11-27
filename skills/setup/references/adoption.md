@@ -53,7 +53,9 @@ target-language mechanism, disposition and verification. Use concrete names in t
 accepted artifact. Read [architecture](go/architecture.md) for the Go tree and
 call restrictions and [coding conventions](go/coding-conventions.md) for command
 ownership, signatures, entity/value shapes and quality tooling. Missing lint
-coverage does not waive a rule.
+coverage does not waive a rule. For each existing provider/repository method,
+record its written tables, whether it begins or holds a transaction, and whether
+it spans aggregates; classify each hit below. Splitting files resolves none.
 
 Classify existing mismatches before changing guidance:
 
@@ -62,6 +64,7 @@ Classify existing mismatches before changing guidance:
 | Equivalent naming | Record the mapping and use accepted project names. |
 | Established exception | Preserve its boundary, rationale and scope. |
 | Unapproved architectural departure | Present the conflict and ask which rule governs; do not migrate source silently. |
+| No governing rule | Record a handbook gap with the observed code, not an equivalent or an established exception. |
 | Unknown behavior | Inspect the actual API or ask the precise unresolved policy question. |
 
 Layout cleanup does not authorize changing JSON fields, identifiers, pagination,
@@ -150,11 +153,11 @@ project, not a mandatory file count; a long page is not a reason to omit a guara
 
 ### Required depth of an adopted section
 
-For each substantial rule give its applicability, boundary rationale, actual owner
-and paths, correct target-language code with failure paths, a plausible violation
-and its consequence, behavioral/boundary/error checks with required runtimes, and
-related decisions/revisit triggers. Keep the index short, not the handbook's substance;
-"follow SOLID" or "add transactions" is insufficient. Repeated boilerplate adds no depth.
+For each substantial rule give the rule in one sentence, its actual owner and
+paths, one correct target-language example (with its failure path when the rule
+guards one) and one check. Add rationale, violations or revisit triggers only where
+a reader would otherwise choose wrongly. Keep the index short; "follow SOLID" or
+"add transactions" is insufficient, and repeated boilerplate adds no depth.
 
 Include one complete slice: real entry adapter → handler/DTO → inbound contract →
 service/domain → outbound contract → concrete adapter/mapping → composition, with

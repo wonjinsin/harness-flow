@@ -24,10 +24,9 @@ Distinguish current gaps from targets.
 
 Show the resulting orchestration as target-language code, not only prose or an
 owner table. Calls name inputs, outcome and mutation; guard failures beside each
-step. Keep one abstraction level. Trivial forwarding/vague `process` helpers add
-navigation rather than meaning.
+step. Keep one abstraction level.
 
-Calling `ValidateCandidate` and `CheckActiveCategory` still leaves ownership wrong if service composes their predicate, counts invalid rows, or matches merchants. Those decisions/algorithms belong in domain, not private service helpers, repositories, DTOs, or `utils`.
+Name a repeated port-call sequence as a private service method, such as a [precondition step](data-and-transactions.md#2-application-owned-atomicity-without-a-root-client-escape); never a one-call forwarder, a vague `process` helper, or one hiding a business decision. Calling `ValidateCandidate` and `CheckActiveCategory` still leaves ownership wrong if the service composes their predicate, counts invalid rows, or matches merchants; those decisions belong in domain, not in service helpers, repositories, DTOs, or `pkg` helpers.
 
 Keep applicable load, authorization, domain-check and save calls with their
 error/transaction ordering. Under a word limit, trim explanation, not protected

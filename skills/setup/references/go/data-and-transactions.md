@@ -41,9 +41,13 @@ SQL `BeginTx` context lasts through commit/rollback; cancellation causes rollbac
 
 Choose the boundary from the fact: stock decrement plus reservation insert needs one application transaction, not independent repository transactions or a whole-request wrapper. Independent atomic statements need no runner.
 
-Core's `internal/core/port/out` (`outport`) owns contracts, never SQL/Ent handles. Reuse one `Transactor.WithinTransaction` per database across domains/workflows: owner-locked updates and provisioning perform validation/locks explicitly through ports inside `txCtx`, not per-policy runners/bundles. Choose suitable isolation; different databases cannot share a local transaction. This example rejects nesting; already-scoped helpers use supplied context.
+Core's `internal/core/port/out` (`outport`) owns contracts, never SQL/Ent handles. Reuse one `Transactor` per database; only orchestration and shared services call it. Adapters never hold one or begin a transaction, and a lock-taking adapter method fails without a scope through one scope-required resolver in `db`. Forbidden: per-policy callback runners (`WithAccountLock(ctx, fn)`), repository bundles, `WithX`/`XTx` contracts, HTTP-wide transaction middleware. Choose suitable isolation; different databases cannot share a local transaction. This example rejects nesting; already-scoped helpers use the supplied context.
 
-The next three sections use [domain's reservation](domain.md) and module `example.com/reservations` (substitute the target module). Stock/reservation orchestration belongs in `service/orchestration/reservation.go`, in the flat `orchestration` package, without calling use cases/peer services even through interfaces. Its existing injected adapters work independently with ordinary `ctx` and transactionally with `txCtx`; shared fields never switch handles.
+**Precondition step.** Name a lock-and-check sequence that several transactions start with once: a private orchestrator method, or a shared capability when two or more orchestrators use it. Call it first with `txCtx`; it returns the locked, validated state and never takes a callback. Lock in the one global order the handbook declares (e.g. tenant → parent → job); a path that cannot locks only its own aggregate, in its own transaction.
+
+**Fencing.** Check a lease once per transaction, in that step: the job repository locks its row `FOR UPDATE`, then the step checks holder, generation and lease. That repository's own-row writes stay conditional on those columns and require one affected row; other repositories never re-check the fence, and a non-locking pre-read is not one.
+
+The next three sections use [domain's reservation](domain.md) and module `example.com/reservations` (substitute the target module). Stock/reservation orchestration belongs in `service/orchestration/reservation.go`, in the flat `orchestration` package, without calling other inbound operations even through interfaces. Its existing injected adapters work independently with ordinary `ctx` and transactionally with `txCtx`; shared fields never switch handles.
 
 ### Outbound port: existing repositories and a context callback
 
@@ -88,6 +92,20 @@ type Transactor interface {
     WithinTransaction(context.Context, func(txCtx context.Context) error) error
 }
 
+// InTransaction returns fn's result only after a successful commit.
+func InTransaction[T any](ctx context.Context, t Transactor, fn func(context.Context) (T, error)) (T, error) {
+    var out T
+    err := t.WithinTransaction(ctx, func(txCtx context.Context) (err error) {
+        out, err = fn(txCtx)
+        return err
+    })
+    if err != nil {
+        var zero T
+        return zero, err
+    }
+    return out, nil
+}
+
 // CommitError identifies the failing phase; its cause determines whether the
 // outcome is known aborted or requires reconciliation.
 type CommitError struct {
@@ -99,7 +117,7 @@ func (e *CommitError) Error() string { return fmt.Sprintf("commit failed: %v", e
 func (e *CommitError) Unwrap() error { return e.Cause }
 ```
 
-Keep domain ports in domain files and the common runner in `transaction.go`. Inject existing read providers too. Every callback operation/helper uses `txCtx`, never outer `ctx`; do not strip/retain its scope or launch work outliving the callback.
+Keep domain ports in domain files and the common runner in `transaction.go`. Return callback results through `InTransaction`, never a captured variable. Inject existing read providers too. Every callback operation/helper uses `txCtx`, never outer `ctx`; do not strip/retain its scope or launch work outliving the callback.
 
 ### Inbound command package and interface
 
@@ -668,22 +686,15 @@ Map Ent objects to domain/read values inside scope; no transactional driver/lazy
 Independent `stockProvider.Available(ctx, tenant, sku)` needs no runner. For a response requiring read-own-write availability, use the same provider inside the callback. This body assumes injected ports, a validated reservation/trusted tenant/SKU/positive quantity, and `(int64, error)` return:
 
 ```go
-var remaining int64
-err := transactor.WithinTransaction(ctx, func(txCtx context.Context) error {
+return outport.InTransaction(ctx, transactor, func(txCtx context.Context) (int64, error) {
     if err := stockRepo.TryReserve(txCtx, tenant, sku, quantity); err != nil {
-        return err
+        return 0, err
     }
     if err := reservationRepo.Insert(txCtx, reservation); err != nil {
-        return err
+        return 0, err
     }
-    var readErr error
-    remaining, readErr = stockProvider.Available(txCtx, tenant, sku)
-    return readErr
+    return stockProvider.Available(txCtx, tenant, sku)
 })
-if err != nil {
-    return 0, err
-}
-return remaining, nil
 ```
 
 The read sees its own decrement, not a root snapshot; availability can change after commit. Omit it if unused; the guarded write, not a precheck, protects stock.
@@ -973,7 +984,7 @@ func scanReservationPage(ctx context.Context, pool *sql.DB, query string, args .
 
 The existing provider supplies its base pool/context; resolution supports ordinary and transactional calls unchanged. SQL values use placeholders; dynamic sort/column identifiers need allowlists.
 
-**For relationships:** batch IDs, project/join, or deliberately eager-load Ent `With...`; measure actual bounded query count/columns. Page parents before joining/batching children under tenant scope, or child multiplicity truncates/duplicates pages. Bound arbitrary `include` expansion; one owner query per parent is N+1 even with a cache.
+**Aggregate-scoped SQL (required):** a provider/repository statement touches only its [aggregate's](domain.md#aggregates-one-mutation-owner-and-consistency-boundary) tables: no JOIN, EXISTS or IN-subquery into another aggregate. Two exceptions, named on the method: a set-based bulk write on one table (expire every overdue row) and a narrow projection of IDs, dates or counts (counts grouped by parent ID). Orchestration batch-loads another aggregate's display data by ID set, one query per aggregate type; Ent `With...` loads only the aggregate's own children. Check ownership with a composite foreign key (as `(tenant_id, sku)` above) or the precondition step. Page parents before batching children; bound `include` expansion; one query per parent is N+1 even with a cache.
 
 **Verify:** ties/empty/lookahead/cursor precision/deleted boundary, foreign/filter-mismatched cursors, invalid/oversized page sizes, and documented concurrent inserts. Bound query count/result bytes; inspect PostgreSQL plans at representative cardinality with tenant/order indexes.
 

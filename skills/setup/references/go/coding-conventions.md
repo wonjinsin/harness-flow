@@ -14,16 +14,16 @@ Process/Handle names. Preserve accepted local/public names; report conflicts.
 
 These additional conventions belong to this profile, not a universal Google architecture:
 
-- Name both inbound contracts and concrete services: UserUseCase/ReservationUseCase,
-  AnalysisOrchestrator, AccountingService; not generic UseCase/Orchestrator/Service.
+- Name inbound contracts and concrete services: UserUseCase/ReservationUseCase
+  implemented by UserOrchestrator/ReservationOrchestrator, and PricingService; not
+  generic UseCase/Orchestrator/Service.
   Follow [architecture placement](architecture.md#3-dependency-direction-is-about-imports-not-execution-order).
   Read persistence through UserProvider; mutate through UserRepository.
   AIProvider/PaymentProvider retain their external dependency roles.
 - Retain dependency roles in fields/parameters/composition: userProvider, userRepo,
   transactor, aiProvider—not repo for everything or Repository on every operation.
-- WithinTransaction receives txCtx and uses existing injected adapters, not
-  repository bundles or operation/owner-lock-specific runners. Transactor names
-  a role, not mandatory UoW; before implementing it read [transaction binding](data-and-transactions.md#2-application-owned-atomicity-without-a-root-client-escape).
+- Transactor names a role, not mandatory UoW; its usage rules live only in
+  [data and transactions §2](data-and-transactions.md#2-application-owned-atomicity-without-a-root-client-escape).
 - Name verbs: CreateCategory, ArchiveCategory, ConfirmImport; persistence
   FindByID/List and Insert/Update/Delete. Field accessors need no Get, but an
   established GetUser application operation is not a field getter to rename.
@@ -31,8 +31,7 @@ These additional conventions belong to this profile, not a universal Google arch
   descriptive results; Err-prefixed sentinels, Error-suffixed types. Retain the
   accepted cause-retaining taxonomy/safe mapper, not a second error system.
 
-Composition calls usecase.NewUserUseCase, orchestration.NewAnalysisOrchestrator,
-or shared.NewAccountingService. If a constructor needs a dependency struct, name
+Composition calls orchestration.NewUserOrchestrator or shared.NewPricingService. If a constructor needs a dependency struct, name
 its owner (CatalogDependencies), not a package-wide Dependencies bag. Dependencies
 belong in constructors/fields, not operation inputs; no naming-only Manager/Facade/alias.
 
@@ -76,7 +75,7 @@ ORM objects, or unchecked actor substitute. Migrate all inputs/callers/mappers/t
 without aliases/re-exports; preserve omitted/null/false, versions, and every input.
 
 Outbound-specific selection/write data belongs with its `core/port/out` contract
-or a domain value. Apply the threshold to handler→usecase and service→port.
+or a domain value. Apply the threshold to handler→inbound port and service→outbound port.
 Context is first and explicit, never inside inputs, reusable service fields, or
 an implicit dependency registry. `GetUser(ctx, id)` needs no wrapper. Pure domain
 constructors/helpers are outside this requirement; required framework callback
@@ -129,6 +128,10 @@ func (c *Category) IDValue() string { return c.ID }
 func (c *Category) Rename(name string) { c.Name = name }
 ```
 
+**Required baseline:** multi-clause SQL is a raw string beside its owner method,
+one clause per line. `lll` caps handwritten Go lines at 120 columns; exclude
+generated code by its markers, never handwritten adapters.
+
 Use gofmt-compatible formatting; never install/enable/invoke gofumpt.
 Golangci-lint is the only added quality runner; it can run toolchain gofmt through
 its built-in formatter. Neither gofmt nor built-in whitespace/return checks
@@ -165,7 +168,10 @@ linters:
     - staticcheck
     - unused
     - revive
+    - lll
   settings:
+    lll:
+      line-length: 120
     revive:
       enable-default-rules: false
       rules:

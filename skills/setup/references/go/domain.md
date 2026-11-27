@@ -42,6 +42,8 @@ A value object has no independent lifecycle: an amount/currency or date range wi
 
 The root controls invariant-bearing mutation. Reference other aggregates by identity rather than deep loaded graphs; choose boundaries from consistency/lifecycle, not tables or Ent loading capabilities. An aggregate may span tables; a valid transaction may span aggregates. Persistence still needs the concurrency predicates and application boundary in [data and transactions](data-and-transactions.md).
 
+**Required:** each aggregate has one provider (reads) and one repository (writes), loading or saving its root and owned children by root identity. An unbounded child collection, or one written item by item, is its own aggregate keyed by the parent's ID. Orchestration sequences cross-aggregate work, in one transaction when it must be atomic; SQL limits are in [data §9](data-and-transactions.md#9-pagination-projections-and-n1-control).
+
 ### Concrete example: reservation lifecycle
 
 **Example policy, not a universal model:** `internal/core/domain/reservation.go` uses nonempty opaque IDs, positive tenant IDs, case-sensitive unpadded SKUs, active creation, and one release no earlier than creation. Recording the reservation does not prove availability: the application atomically reserves stock and inserts it.
@@ -322,7 +324,7 @@ Choose one policy across create, lookup, change, import, and migration, accounti
 
 A stateless domain function often suffices; pass typed inputs, not an application container or HTTP context values. A necessary external quote/rule lookup needs a narrow explicit port with visible deadlines/workflow ownership, not a supposedly pure calculator.
 
-Use cases own one domain; `service/shared/<capability>.go` declares a named `<Capability>Service` for application capabilities, not business calculations. Peer operations/services never call one another, even through interfaces. Cross-domain orchestration calls ports/domain/shared capabilities directly, never use cases.
+Orchestrators own inbound operations; `service/shared/<capability>.go` declares a named `<Capability>Service` for application capabilities reused by two or more orchestrators, not business calculations. Call rules live in [architecture](architecture.md#service-areas-and-exact-call-restrictions).
 
 The application obtains trusted tenant, validates command, generates ID/one `now`, constructs reservation, then conditionally decrements stock and inserts reservation in one transaction. Return after commit; the constructor knows no repository. Handlers must not own this workflow.
 

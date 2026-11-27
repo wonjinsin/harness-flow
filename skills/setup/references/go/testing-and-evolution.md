@@ -537,7 +537,7 @@ Choose enforcement proportional to the boundary:
 
 Check exact core→adapter/HTTP/router/Ent edges, domain→port/service edges, and allowed service→ports/domain directions. Separate runtime/test-source policy and cover build tags/platforms/generated DAO deliberately without exempting handwritten mappers. Integration composition must not weaken production rules.
 
-Import tools cannot see usecase/shared/orchestration peer calls through interfaces or same-package methods; review those. Check `db` independence from provider/repository and real scoped reads/writes; provider naming does not permit replica/root-pool escape.
+Import tools cannot see orchestrator-to-inbound or shared-to-shared calls through interfaces or same-package methods; review those. Check `db` independence from provider/repository and real scoped reads/writes; provider naming does not permit replica/root-pool escape.
 
 Prefer structured `go list`/`go/packages` data to substrings. A maintained checker needs a forbidden-import fixture proving it can fail, with exact package/file context. Static gates are not transaction/HTTP evidence.
 

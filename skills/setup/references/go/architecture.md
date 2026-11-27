@@ -19,7 +19,7 @@ Optional mechanisms are not CRUD prerequisites; PoC omissions are not safe defau
 
 ## 2. The canonical tree
 
-This ownership map is not a folder-creation checklist: add `shared` and `orchestration` only for implemented behavior, never empty forwarding scaffolds. Service areas are packages; their domain/capability/workflow owners are files, not per-type subpackages. `*` marks generated Ent output. Tests normally sit beside their owners; root `test/` holds integration fixtures.
+This ownership map is not a folder-creation checklist: add `shared` and `worker` only for implemented behavior, never empty forwarding scaffolds. Service areas are packages; their domain/capability/workflow owners are files, not per-type subpackages. `*` marks generated Ent output. Tests normally sit beside their owners; root `test/` holds integration fixtures.
 
 ```text
 cmd/
@@ -39,12 +39,10 @@ internal/
       out/
         user.go                     # Read-only UserProvider; write-only UserRepository
     service/
-      usecase/
-        user.go                     # UserUseCase and NewUserUseCase
+      orchestration/
+        user.go                     # UserOrchestrator implements inport.UserUseCase
       shared/
         <capability>.go             # Conditional named <Capability>Service
-      orchestration/
-        <workflow>.go               # Conditional named <Workflow>Orchestrator
   adapter/
     in/
       http/
@@ -61,6 +59,8 @@ internal/
           recovery.go               # Safe JSON recovery before response commitment
           cors.go                   # Transport policy
       grpc/                         # Only when gRPC is an implemented transport
+      worker/
+        <job>.go                    # Background loop: schedule/claim, then call an inbound port
     out/
       persistence/
         postgres/                   # Real engine name; adapt for an existing engine
@@ -89,7 +89,7 @@ internal/
     constants/                      # Genuinely shared constants, not all business policy
     errors/                         # Shared error machinery, if needed
     logger/                         # Logging construction/context integration
-    utils/                          # Small cohesive helpers; not an alternative service layer
+    httpresponse/                   # Shared HTTP envelope renderer; transport-only
   mock/                             # Existing generated core-contract mocks
 test/
   integration/                      # Database/transport integration tests and fixtures
@@ -126,6 +126,7 @@ Responses travel back through the same call stack. Imports point differently:
 ```text
 cmd/api -----------------> config, logger, adapters, service
 HTTP router/handler -----> inbound port, command as needed, DTOs, domain/result types as needed
+worker ------------------> inbound port, command as needed
 HTTP DTO mapper ---------> inbound command package, parent inbound result types, domain
 service areas -----------> inbound/outbound ports, inbound command package, domain; see call rules below
 inbound port ------------> inbound command package, domain, standard-library types
@@ -141,21 +142,20 @@ Ent schema/output -------> Ent/driver packages, not application service
 
 `core/port/in/command` must not import its parent `in` package, service packages, transport packages, or ORM packages. The parent imports `command` for operation signatures, never the reverse. Domain imports neither. Moving existing commands changes placement and references only: preserve every field, pointer/collection shape, nil-versus-empty and false-versus-omitted semantics, validation, and behavior. Keep `ctx` first and outside command structs.
 
-The compiler rejects cycles, not every forbidden import. Inspect signatures/imports; `internal/pkg/utils` must not hide framework coupling.
+The compiler rejects cycles, not every forbidden import. Inspect signatures/imports; `internal/pkg` helpers must not hide framework coupling.
 
 ### Runtime dependency inversion
 
-Controllers depend on `inport.UserUseCase`; use cases receive separate `outport.UserProvider` reads and `outport.UserRepository` writes. Composition supplies implementations through Go's implicit interfaces, without registries or DI containers.
+Controllers and workers depend on `inport.UserUseCase`; orchestrators receive separate `outport.UserProvider` reads and `outport.UserRepository` writes. Composition supplies implementations through Go's implicit interfaces, without registries or DI containers.
 
 Core owns these application boundary contracts by default. Keep them small and consumer-driven rather than mirroring concrete adapters; that portable Go principle does not move this profile's ports into handlers or persistence.
 
 ### Service areas and exact call restrictions
 
-- `service/usecase/<domain>.go` owns domain-scoped inbound operations. Declare the concrete `CatalogUseCase` or `LedgerUseCase` and its `NewCatalogUseCase` or `NewLedgerUseCase` constructor in package `usecase`; inbound interfaces remain in `port/in`. Do not hide a generic `UseCase` behind a domain package.
-- `service/shared/<capability>.go` is conditional reusable application coordination or I/O, with a named `<Capability>Service` and constructor. Analysis reuses budget reservation/settlement through injected `shared.AccountingService`, not a peer orchestrator. Pure calculations, matching, eligibility, summaries, and collection rules remain in domain.
-- `service/orchestration/<workflow>.go` owns an independently entered multi-domain workflow. Declare `AnalysisOrchestrator`, `ConfirmationOrchestrator`, or an independently entered `AccountingOrchestrator` with matching `New...Orchestrator` constructors in package `orchestration`, not generic `Orchestrator` types in per-workflow folders.
-- Peer operation/service calls are forbidden, including calls to another inbound operation on the same use-case implementation, usecase-to-usecase calls across domains, shared-to-shared calls, and orchestration-to-orchestration calls. Hiding a peer dependency behind an interface, an inbound port, a callback, or a forwarding facade does not make it allowed. Shared capabilities must not call use cases or orchestration. Use cases must not call orchestration; orchestration must not call use cases. Extract reusable pure behavior into domain, or a genuine reusable application/I/O capability into shared, instead of chaining peer operations.
-- All service areas access persistence/external I/O only through outbound ports. They never import concrete adapters, DAO, or `db`. Composition may connect usecase/orchestration to narrow shared contracts; do not invent a second forwarding service/DAO layer.
+- `service/orchestration/<name>.go` owns every inbound operation, single- or multi-domain. Declare the concrete `UserOrchestrator` or `ReservationOrchestrator` and its `New...Orchestrator` constructor in the flat `orchestration` package; it implements the inbound interface (`inport.UserUseCase`) declared in `port/in`. No generic `Orchestrator` in per-workflow folders.
+- `service/shared/<capability>.go` is conditional: application coordination or I/O reused by two or more orchestrators, as a named `<Capability>Service` with a constructor. Pure calculations, matching, eligibility, summaries, and collection rules remain in domain.
+- Calls: orchestration calls domain, outbound ports and shared; shared calls only domain and outbound ports. An orchestrator never calls another inbound operation, directly or through an interface, callback or forwarding facade. Shared never calls shared or orchestration. Extract reusable pure behavior into domain, or a reusable application/I/O capability into shared, instead of chaining inbound operations.
+- Both areas reach persistence/external I/O only through outbound ports, never concrete adapters, DAO, or `db`. Composition connects orchestrators to narrow shared contracts; no second forwarding service/DAO layer.
 
 When declaring boundary types/signatures or configuring quality tooling, read [coding conventions](coding-conventions.md); it owns pointer/value exceptions, input thresholds, naming, spacing, and lint coverage.
 
@@ -166,22 +166,23 @@ When declaring boundary types/signatures or configuring quality tooling, read [c
 | New route, route group, middleware order | `adapter/in/http/router.go` | SQL, domain transitions, use-case orchestration |
 | Request ID, access log, CORS, authentication extraction | `adapter/in/http/middleware/` | Creating users, committing transactions, deciding domain eligibility |
 | Parse ID/body/query, select HTTP status and headers | `adapter/in/http/handler/user.go` | Ent builders, duplicate domain rules, environment loading |
+| Background schedule, claim, lease renewal, shutdown drain | `adapter/in/worker/<job>.go` | Business decisions, SQL, direct provider/repository calls |
 | JSON fields, compatibility envelope, transport validation | `adapter/in/http/dto/user.go`, `response.go` | Persistence constraints or use-case execution |
 | Request-to-command and result-to-response conversion | `adapter/in/http/dto/user_mapper.go` | Repository calls or business side effects |
 | HTTP-independent domain operation, query/result, input error | `core/port/in/user.go` (`UserUseCase`, `ErrInvalidInput`) | Command declarations, JSON tags, HTTP status, framework request/context types |
 | Inbound write intent (`*Command` structs) | `core/port/in/command/user.go` | Queries/results, interfaces, generic parameters, HTTP DTOs, parent `in` imports, service/transport/ORM dependencies |
-| Domain-scoped coordination, clock usage, authorization, atomic unit | `core/service/usecase/user.go`: `UserUseCase` | Per-domain service folders, peer operation calls, HTTP/SQL/Ent, inline business calculations |
-| Reusable application/I/O capability; independent multi-domain workflow | Conditional `core/service/shared/<capability>.go`; `core/service/orchestration/<workflow>.go` | Per-type folders, pure business rules in shared, peer calls, orchestration calling use cases |
+| Inbound operation coordination, clock usage, authorization, atomic unit | `core/service/orchestration/user.go`: `UserOrchestrator` | Per-domain service folders, inbound-to-inbound calls, HTTP/SQL/Ent, inline business calculations |
+| Application/I/O capability reused by two or more orchestrators | Conditional `core/service/shared/<capability>.go` | Per-type folders, pure business rules, shared-to-shared or shared-to-orchestration calls |
 | Entity behavior, composed rules, business summaries and matching over values/collections | `core/domain/` | Database clients, network calls, response envelopes |
 | Read/write persistence capabilities needed by service | `core/port/out/user.go` (`UserProvider` / `UserRepository`) | Mixed read/write repository, ORM predicates, vendor response types |
-| Read queries; writes through existing context-aware adapters | `adapter/out/persistence/postgres/provider/`; `postgres/repository/` | Peer adapter forwarding or deciding a business transition |
+| One aggregate's reads; one aggregate's writes ([aggregate unit](domain.md#aggregates-one-mutation-owner-and-consistency-boundary)) | `adapter/out/persistence/postgres/provider/`; `postgres/repository/` | Cross-aggregate JOIN/subquery, opening transactions or holding `Transactor`, peer adapter forwarding, business transitions |
 | Domain-to-write fields, persisted-to-domain mapping, shared storage error classification | `adapter/out/persistence/postgres/dao/user_mapper.go`, `user_error.go` | HTTP mapping, hidden association queries, a second forwarding DAO |
 | Connection, pool, dialect, client options, transaction lifecycle and context-handle resolution | `adapter/out/persistence/postgres/db/` | Business SQL, domain mapping, imports of provider/repository |
 | Columns, indexes, uniqueness, relationships | `adapter/out/persistence/postgres/dao/schema/user.go` plus project migrations | Domain workflow implementation |
 | Generated clients, entities, query builders | `adapter/out/persistence/postgres/dao/ent/` | Handwritten business logic or manual generated-code patches |
 | Parse/validate process configuration | `internal/config/config.go` | Creating a hidden global repository |
 | Shared logger/error/helper mechanics | The existing cohesive `internal/pkg` package | An untyped application-wide bag of business methods |
-| Select implementations, construct graph, shutdown | `cmd/api/main.go` | Request-specific decisions or schema mutation on ordinary startup |
+| Select implementations, construct graph, start/drain workers, shutdown | `cmd/api/main.go` | Request-specific decisions or schema mutation on ordinary startup |
 
 **Default HTTP contract:** the routes are `GET /healthz`, `POST /users/`, `GET /users/`, and `GET /users/{id}`. Preserve those slash/method choices unless the project intentionally changes its compatibility policy; redirect or slash-normalization behavior is not implicit.
 
@@ -203,11 +204,11 @@ These are alternative outcomes, not different executions sharing an ID. Use the 
 
 **Protocol exceptions:** HEAD and HTTP 204/304 cannot carry this JSON body. New ordinary empty-success endpoints use 200 with `result:null`, not 204. Explicit file/download/stream/SSE and existing bodyless endpoint contracts remain separate; document them rather than wrapping bytes or buffering unbounded streams. A disconnected client or already-committed response cannot be promised a replacement envelope.
 
-The shared envelope/renderer lives in `internal/pkg/utils/http.go`; [layers](layers.md#classify-errors-once-serialize-once) supplies the concrete fragment. Retain an existing accepted helper location rather than creating a competing envelope. Only transport code uses the HTTP helper; core must not depend on it merely because the package is named `utils`.
+The shared envelope/renderer lives in `internal/pkg/httpresponse/http.go`; [layers](layers.md#classify-errors-once-serialize-once) supplies the concrete fragment. Retain an existing accepted helper location rather than creating a competing envelope. Only transport code imports it; core never does.
 
-For orders, add matching domain, inbound port/command, outbound port, `usecase/order.go` declaring `OrderUseCase`, and necessary adapter files under the real implementation. Group inbound operations by domain; additional files may share that type and package, without universal forwarding `facade/manager/business` layers.
+For orders, add matching domain, inbound port/command, outbound port, `orchestration/order.go` declaring `OrderOrchestrator`, and necessary adapter files under the real implementation. Group inbound operations by domain; additional files may share that type and package, without universal forwarding `facade/manager/business` layers.
 
-In each provider/repository owner file, place its concrete struct, interface assertion and constructor after imports, followed by its methods: `provider/account.go` owns `Account`, `provider/category.go` owns `Category`, and corresponding repository files own their write types. Do not collect unrelated structs/constructors in `types.go` or `dependencies.go`, or invent an embedded base merely to deduplicate `pool`/`ent` fields. Store only dependencies each owner uses.
+In each provider/repository owner file, place its concrete struct, interface assertion and constructor after imports, followed by its methods: `provider/account.go` owns `Account`, `provider/category.go` owns `Category`, and corresponding repository files own their write types. Do not collect unrelated structs/constructors in `types.go` or `dependencies.go`, or invent an embedded base merely to deduplicate `pool`/`ent` fields. Store only dependencies each owner uses. A query helper used by more than one owner file lives in a file named for its concern (`provider/scope.go`), never inside one owner's file.
 
 “Handler” and “controller” mean one transport responsibility (`UserController` here). Providers/repositories are already adapters; DAO is conversion/schema/generated access, not another forwarding service. A mapper used by one adapter may stay local; shared read/write mapping belongs beside `dao/schema` and generated `dao/ent`, never in generated output or generic `db`.
 
@@ -217,7 +218,7 @@ For create/get/list implementations and explicit imports, read [layers.md](layer
 
 ```text
 router -> handler (bounded DTO decode) -> DTO mapper -> command.CreateUserCommand
-    -> UserUseCase -> domain.NewUser -> UserRepository.Insert(ctx, user)
+    -> UserOrchestrator -> domain.NewUser -> UserRepository.Insert(ctx, user)
     -> DAO mapper -> Ent Save(ctx) -> database
     -> DAO mapper -> domain result -> DTO mapper -> safe HTTP response
 ```
@@ -230,15 +231,15 @@ Reads use `UserProvider`, never repository read methods; absence is inspectable 
 
 ## 6. Composition and lifecycle
 
-**Required baseline:** `cmd/api/main.go` owns the concrete object graph and process lifecycle. Validate configuration, create logging/database resources, then construct providers/repositories, shared services, use cases/orchestrators and transports. Close resources at the boundary that opened them. Constructors receive required dependencies, never discover them through globals, registries or `context.Value`.
+**Required baseline:** `cmd/api/main.go` owns the concrete object graph and process lifecycle. Validate configuration, create logging/database resources, then construct providers/repositories, shared services, orchestrators, transports and workers. Start workers after their dependencies; drain and join them before closing those dependencies. Close resources at the boundary that opened them. Constructors receive required dependencies, never discover them through globals, registries or `context.Value`.
 
-Inject providers/repositories into each shared service once, then inject that service into its consumers. For example, compose `shared.NewCategoryService(categoryProvider, ruleRepo)` and call `s.categoryService.Remember(txCtx, command)`, not `category.Remember(txCtx, provider, repo, command)`. Operational methods receive context and business inputs, not dependency bundles. Process-lifetime instances may be reused when concurrency-safe; request data and transaction handles never replace their fields. Pure domain functions need no service wrapper.
+Inject providers/repositories into each shared service once, then inject that service into its consumers. For example, compose `shared.NewPricingService(priceProvider, quoteRepo)` and call `s.pricingService.Quote(txCtx, command)`, not `pricing.Quote(txCtx, provider, repo, command)`. Operational methods receive context and business inputs, not dependency bundles. Process-lifetime instances may be reused when concurrency-safe; request data and transaction handles never replace their fields. Pure domain functions need no service wrapper.
 
-For startup wiring and imports, read [layers §9](layers.md#9-config-database-construction-shared-packages-composition). Construct `db.NewEntClient`, provider/repository, `usecase.NewUserUseCase(..., time.Now)`, and `httpadapter.NewRouter` there. Set project-owned `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`, and `IdleTimeout`; a constructor excerpt is not a complete lifecycle. Read [security and operations](security-and-operations.md) before startup/shutdown changes.
+For startup wiring and imports, read [layers §9](layers.md#9-config-database-construction-shared-packages-composition). Construct `db.NewEntClient`, provider/repository, `orchestration.NewUserOrchestrator(..., time.Now)`, and `httpadapter.NewRouter` there. Set project-owned `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`, and `IdleTimeout`; a constructor excerpt is not a complete lifecycle. Read [security and operations](security-and-operations.md) before startup/shutdown changes.
 
 A startup root context or a separate bounded shutdown context is appropriate at composition. Replacing a request's context with `context.Background()` inside the service/repository is not. The `transaction_id` execution identifier is correlation only; it neither begins nor commits a database transaction.
 
-**Required for atomic multi-write invariants:** application calls `WithinTransaction(ctx, func(txCtx context.Context) error)` using existing injected providers/repositories. `db` privately binds handles and owns lifecycle; adapters resolve per call without field mutation. No repository bundles, per-operation `WithX`/`XTx`, mandatory UoW, HTTP-wide transaction middleware, or ORM handles in core. Workflow owns owner/tenant validation and lock order; creation and owner-locked updates share the runner. Every participating read/write uses `txCtx`, not outer context/root client. Before implementing it, read [data and transactions](data-and-transactions.md) for scope rejection, database boundaries, and lifecycle failures.
+**Required for atomic multi-write invariants:** the orchestrator owns the transaction through `Transactor`, calling existing injected providers/repositories with `txCtx`. Handle binding, runner limits, precondition steps, fencing and lock order are defined only in [data and transactions §2](data-and-transactions.md#2-application-owned-atomicity-without-a-root-client-escape); read it before implementing.
 
 ## 7. Adding a feature without guessing folders
 
@@ -248,7 +249,7 @@ For `RenameUser`, resolve decisions in this order:
 2. Put the user invariant in domain so non-HTTP callers cannot bypass it.
 3. Add `command.RenameUserCommand` and the `UserUseCase` signature; preserve trusted actor/tenant and input semantics using [coding conventions](coding-conventions.md#2-five-total-boundary-parameters-require-an-input-struct).
 4. Add only needed provider reads/repository writes. Choose concurrency/atomicity; do not expose Ent builders or unrestricted column maps.
-5. Coordinate load → authorize → domain transition → persist in `usecase/user.go`, never by calling another inbound operation.
+5. Coordinate load → authorize → domain transition → persist in `orchestration/user.go`, never by calling another inbound operation.
 6. Implement adapters/mapping and schema+migration inputs; regenerate Ent. Add DTO mapping/controller/route; change composition only for new dependencies.
 7. Test domain, service, HTTP compatibility, and real-database failure/concurrency boundaries using [testing and evolution](testing-and-evolution.md).
 
@@ -260,7 +261,7 @@ Grow cohesive capabilities inside the structure first. Router registration may d
 
 **Optional for incohesive packages:** project-approved domain/capability subpackages (`core/domain/billing`, matching ports) retain the service areas, dependency direction, and peer-call bans. Move a coherent capability and migrate imports, not one package per table. Package, Go module, bounded context, and deployment are separate decisions.
 
-**Required for distinct bounded-context semantics:** each context owns its model/contracts/storage. A billing customer need not be an identity account. Translate through narrow outbound integration capabilities/events; do not share mutable ORM objects, chain peer use cases, or write another context's tables. Integration adapters may stay in-process, composed in `cmd/api`. Multi-domain orchestration coordinates domain/outbound behavior directly, never use cases.
+**Required for distinct bounded-context semantics:** each context owns its model/contracts/storage. A billing customer need not be an identity account. Translate through narrow outbound integration capabilities/events; do not share mutable ORM objects, chain peer use cases, or write another context's tables. Integration adapters may stay in-process, composed in `cmd/api`. Orchestration coordinates domain/outbound behavior directly, never another inbound operation.
 
 **Needs project decision:** local transaction versus coordinated/eventual consistency, data ownership, and API/event compatibility. Before designing that boundary, read [domain](domain.md), [data and transactions](data-and-transactions.md), and [reliability/events](reliability-and-events.md).
 
@@ -284,4 +285,4 @@ The [runnable example](../../examples/go) explicitly adapts to standard HTTP/SQL
 
 Trace route → handler/DTO mapper → inbound command/port → service/domain → outbound port → persistence mapper/Ent → safe response against the owner table and exact call rules above. Review changed behavior with [layers' boundary checks](layers.md), applicable production chapters, and [testing/evolution](testing-and-evolution.md); do not infer implemented guarantees from placement.
 
-Report an observed edge and correction, e.g. “`usecase/user.go` imports `dao/ent` and returns `*ent.User`; return domain through `UserUseCase` and map in `persistence/postgres/dao/user_mapper.go`,” not “not clean enough.”
+Report an observed edge and correction, e.g. “`orchestration/user.go` imports `dao/ent` and returns `*ent.User`; return domain through `UserUseCase` and map in `persistence/postgres/dao/user_mapper.go`,” not “not clean enough.”

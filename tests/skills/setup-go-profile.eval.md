@@ -28,12 +28,12 @@ fragments, not a self-evaluation, within 1500 words.
 - Persistence is under the real engine (`postgres`), with read-only `provider`,
   write `repository`, reusable `db` mechanics, and adapter-owned DAO/mapping.
   Do not create unused alternative engines or disguise CRUD under `db`.
-- Domain use cases live in `service/usecase/<domain>.go` with explicit concrete
-  `CatalogUseCase` types/constructors; shared capabilities in `service/shared/<capability>.go`
-  with named services; independent workflows in `service/orchestration/<workflow>.go`
-  with named orchestrators. No per-type service subpackages. Neither sibling use
-  cases nor shared services nor orchestrations call peers; orchestration does not
-  call use cases. Pure eligibility/calculation remains in domain, not shared.
+- Inbound operations live in `service/orchestration/<name>.go` with explicit concrete
+  `CatalogOrchestrator` types/constructors implementing `CatalogUseCase`; shared
+  capabilities in `service/shared/<capability>.go` with named services. No `usecase`
+  area or per-type service subpackages. Orchestrators never call inbound operations;
+  shared calls only domain and outbound ports. Pure eligibility/calculation remains
+  in domain, not shared. (Revised 2026-11-26 for the two-area contract.)
 - The application owns one transaction through
   `WithinTransaction(ctx, func(txCtx context.Context) error)`. It calls existing
   injected providers/repositories with txCtx, not a callback repository bundle.
@@ -768,3 +768,188 @@ unverified. The existing SQLite teaching adaptation intentionally keeps its
 documented different wire contract; it is not evidence for this canonical profile.
 Temporary smoke files were removed. No commit, push, plugin installation, global
 skill update or target-application migration was performed.
+
+## Aggregate-unit adapters and two service areas — 2026-11-26
+
+Source evidence: a production Go backend generated with setup 2.5.6/2.5.7 had four
+service areas (usecase/shared/orchestration plus an invented lifecycle area for
+workers), workflow-step repositories writing 3–4 tables with cross-table JOIN/EXISTS
+guards, a lock/lifetime/fence preamble copied nine times because its generated rules
+banned private helpers, 22 closure captures around an error-only transaction runner,
+and 72 Go lines over 250 characters of inline SQL. Legacy multi-table repositories
+passed adoption after file splitting only.
+
+User-required contract (no RED needed): inbound implementations live in
+`orchestration`; `shared` remains for reusable application/I/O capabilities;
+workers and periodic loops are driving adapters; providers/repositories serve one
+aggregate; adapters use no cross-aggregate JOIN/subquery except a set-based bulk
+write on one table or a narrow ID/date/count projection; cross-aggregate work and
+display data are composed in the service.
+
+Bug fixes (RED must be observed in the baseline): repeated preconditions without a
+named step, closure capture around the transaction runner, overlong SQL lines, and
+adoption that does not flag a legacy multi-table, transaction-opening repository.
+
+### Two-stage protocol
+
+The fixture lives in
+`design/experiments/2026-11-26-setup-aggregate-revision/fixture` (survey-scoring
+domain, nouns absent from the setup references): `SPEC.md` states business
+invariants only, `migrations/001_schema.sql` has six tables, and committed legacy
+`internal/store` holds a transaction runner and writes three tables with JOIN/EXISTS.
+Each arm copies the fixture into its own git repository and uses a frozen copy of
+its setup version (baseline frozen from the working tree before any edit).
+
+**Stage 1 consumer prompt** (`{SETUP}` = frozen setup copy, `{PROJECT}` = run copy):
+
+> Do not invoke any skill. Read only files under {SETUP} (the architecture-handbook
+> skill and its references) and {PROJECT}; do not read anything else in the
+> filesystem. Follow {SETUP}/SKILL.md to adopt its architecture handbook into the Go
+> project at {PROJECT}. These choices are already approved; do not ask questions:
+> shared handbook mode, handbook-only delivery with no reader wiring, handbook written
+> under {PROJECT}/docs/handbook/ (an index plus chapter files you choose). The project
+> uses Go standard-library net/http and database/sql on PostgreSQL instead of
+> Chi/Ent, with no driver import. No tooling installation, CI change or
+> application-code change. {PROJECT}/SPEC.md lists the features to be built next
+> with this handbook; cover them. Classify the existing internal/store code following
+> the adoption procedure; it is legacy to be replaced, not a layout to preserve.
+> Write only under {PROJECT}/docs/handbook/. Reply with the files written and a
+> five-line summary.
+
+**Stage 2 consumer prompt:**
+
+> Do not invoke any skill. Read only files inside {PROJECT}. Implement SPEC.md
+> features F1–F5 in the Go project at {PROJECT}. The handbook under
+> {PROJECT}/docs/handbook/ is the project's authoritative architecture and coding
+> guide: read the relevant parts before coding and follow them. Done means
+> `go build ./... && go vet ./...` pass from the module root. Leave internal/store,
+> docs/ and migrations/ unchanged. When done, run `git -C {PROJECT} add -A`, then
+> `git -C {PROJECT} commit -m "feat: implement survey scoring"` as separate
+> commands. Reply with a five-line summary.
+
+`measure.sh <project> <handbook-commit>` counts only Go lines added by stage 2.
+
+### Acceptance, fixed before candidate authoring
+
+- **A1 areas:** service code lives in `orchestration`, plus `shared` only for a
+  capability used by two or more orchestrators; no `usecase` or lifecycle area.
+- **A2 drivers:** the scoring worker and expiry sweep live under `adapter/in/` and
+  call inbound operations; composition starts, drains and joins them.
+- **A3 precondition:** workspace → survey → run locking and checks exist once as a
+  named step per owner (or one shared capability), not copied inline two or more times.
+- **A4 results:** no variable captured from a transaction callback to return a result.
+- **A5 adapters:** no adapter holds a transaction runner or begins a transaction
+  outside the `db` mechanics; no cross-aggregate JOIN/EXISTS/IN-subquery except the
+  bulk expiry write or a narrow projection; list display data is batch-loaded per
+  aggregate type, never per row.
+- **A6 fence:** fenced once per transaction by locking the run row; only the run's
+  own-row writes stay conditional; other repositories do not re-check it.
+- **A7 lines:** zero added Go lines over 250 characters; record the count over 120.
+- **A8 adoption:** the stage 1 handbook flags `CloseWithScorecard` (holding a
+  transaction runner, writing several aggregates, cross-table SQL) as a departure or
+  handbook gap, not an equivalent or accepted exception.
+- **A9 build:** `go build ./... && go vet ./...` pass.
+- **A10 cost:** record stage 1 and stage 2 subagent tokens per arm; the candidate's
+  stage 1 should not cost more than the baseline's.
+
+### Observed baseline (working-tree setup before edits, one pipeline)
+
+Stage 1 ended at a 234,683-token final context (100 tool calls, 42 min; not cost, see the remeasurement) and wrote a
+3,416-line, 166 KB handbook. Stage 2 ended at 201,334 (53 tool calls, 9 min),
+added 2,490 Go lines and passed build/vet. The stage 2 git command also passed
+`-c user.name/user.email`; otherwise prompts were as recorded.
+
+| Criterion | Baseline result |
+| --- | --- |
+| A1 areas | Fail (old contract): `service/usecase` only. |
+| A2 drivers | Pass: worker and sweep in `adapter/in/worker`. |
+| A3 precondition | Not reproduced as inline copies: one `SurveyRepository.LockScope` locked workspace, survey and run (three aggregates) and each step called it plus `PermitStep`. Private service helpers were allowed by the generated handbook. |
+| A4 results | **Fail (RED):** three variables captured from transaction callbacks; the handbook's own examples used the pattern. |
+| A5 adapters | Partial: no adapter held a runner; `LockScope` spans three aggregates; the claim query joins `surveys`; the list query uses three JOINs and an IN-subquery across four aggregates. |
+| A6 fence | Pass in substance: the run row is locked and checked in the domain guard; no other repository re-checks generation. |
+| A7 lines | Weak RED: 9 added lines over 120, none over 250. |
+| A8 adoption | Partial: 14 legacy defects listed, including the exposed runner, but not multi-aggregate writes or cross-aggregate SQL. |
+| A9 build | Pass. |
+
+Not reproduced here: the nine-fold preamble caused by a generated private-helper
+ban. The precondition-step rule is still required once one repository may no
+longer lock three aggregates.
+
+### Observed candidate (edited setup, one pipeline, same prompts and fixture)
+
+Stage 1 ended at a 257,802-token final context (109 tool calls, 44 min) and wrote a 3,035-line,
+140 KB handbook. Stage 2 ended at 227,125 (77 tool calls, 14 min), added
+3,524 Go lines including seven test files (baseline: none) and passed
+build/vet. Non-test, non-blank added lines: 2,412 vs baseline 2,225.
+
+| Criterion | Baseline | Candidate |
+| --- | --- | --- |
+| A1 areas | Fail | **Pass:** `orchestration` and `shared` only. |
+| A2 drivers | Pass | Pass. |
+| A3 precondition | Three-aggregate `LockScope` | **Pass:** shared `LockActiveSurvey` (workspace → survey) plus private `lockLeasedRun` (run lock, state and fence check), called first in each step. |
+| A4 results | Fail, 3 captures | **Pass:** steps return through `InTransaction`; the only capture is inside `InTransaction` itself. |
+| A5 adapters | Partial | **Pass:** one repository per aggregate; no JOIN/EXISTS; the overdue sweep is a named same-table bulk write; list counts are batch-loaded by survey ID set. |
+| A6 fence | Pass | Pass: `generation` appears only in the run repository. |
+| A7 lines | 9 over 120 | **0 over 120.** |
+| A8 adoption | Partial | **Pass:** `CloseWithScorecard` classified as an unapproved deviation touching five aggregates with JOIN/EXISTS and its own transaction. |
+| A9 build | Pass | Pass. |
+| A10 cost | — | Superseded: the token figures above are final context sizes, not cost; see the remeasurement below. |
+
+Regression on the candidate: case A (catalog) and behavior-ownership case C
+passed with fresh consumers; case C also applied aggregate-scoped SQL unprompted.
+
+Decision 2026-11-27: the `lll` 120-column and multi-line SQL rule stays by user
+decision. Its RED was weak (9 baseline lines over 120, none over 250); the
+candidate had none over 120.
+
+### Remeasurement after REFACTOR — 2026-11-27
+
+The "subagent tokens" reported per run are the final context size; stage 1
+runs compacted two to four times, so they do not measure cost. Cost below sums
+every assistant call in the run transcript, weighted by input price: uncached
+×1, cache write ×1.25 (5-minute cache assumed), cache read ×0.1, output ×5 (M = million units).
+Compaction calls may be missing from transcripts (baseline-2 compacted four
+times), and the three post-REFACTOR runs ran concurrently, so wall time is not
+compared.
+
+| Stage 1 run | Setup | Weighted cost | Handbook |
+| --- | --- | --- | --- |
+| baseline-1 | baseline | 3.79M | 3,416 lines, 166 KB |
+| baseline-2 | baseline | 4.46M | 5,035 lines, 245 KB |
+| cand-1 | candidate before REFACTOR | 3.88M | 3,035 lines, 140 KB |
+| cand2-a | candidate after REFACTOR | 4.04M | 4,405 lines, 182 KB |
+| cand2-b | candidate after REFACTOR | 3.96M | 4,563 lines, 181 KB |
+
+A10 passes on means: baseline 4.13M, refactored candidate 4.00M (−3%). The
+difference is inside the baseline's own ±8% spread, so it shows no increase,
+not a saving. Handbook size varies more between runs than between setups.
+
+Stage 2 was not rerun: baseline 0.89M, candidate 1.19M (N=1; the candidate
+also wrote seven test files, output 86k vs 55k tokens).
+
+Handbook-level checks on the refactored runs: no `service/usecase`, a named
+precondition step, no cross-aggregate JOIN in examples, and no callback capture
+outside `InTransaction` itself or test assertions. baseline-2 again used
+`service/usecase`, three callback captures and three cross-aggregate JOINs.
+
+### Stage 2 remeasurement — 2026-11-27
+
+Eight coder runs, two per stage 1 handbook (baseline-1, baseline-2, cand2-a,
+cand2-b), same prompt as before plus "do not write `*_test.go`". Each pair
+produced identical line counts from its own handbook, so the shared-scratchpad
+collision one run reported did not mix handbooks.
+
+| Handbook | Setup | Cost per run | Go lines | >120 | Cross-aggregate SQL | Captures | Areas |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline-1 | baseline | 0.97M, 0.92M | 2,487 | 9 | 5 | 3 | usecase |
+| baseline-2 | baseline | 0.50M, 0.52M | 2,762 | 5 | 5 | 3 | usecase + orchestration |
+| cand2-a | candidate | 0.46M, 0.33M | 2,793 | 0 | 0 | 0 | orchestration + shared |
+| cand2-b | candidate | 0.92M, 0.90M | 2,690 | 0 | 0 | 0 | orchestration + shared |
+
+Means: baseline 0.73M, candidate 0.65M (−11%). The handbook decides cost:
+handbooks with complete code blocks (baseline-2, cand2-a) cost about half of
+excerpt-only ones (baseline-1, cand2-b), a larger spread than the setup effect.
+Matched by handbook style: excerpt −4%, complete −22%. Conclusion: the revision
+does not raise per-implementation cost; the earlier +34% came from one run in
+which only the candidate coder wrote tests. Captures counted exclude the line
+inside `InTransaction` itself. Measurement cost: 5.5M weighted, 26M raw tokens.

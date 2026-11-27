@@ -45,8 +45,8 @@ map, not a second definition of the contracts.
 | [Layers](go/layers.md) | Complete create/get/list boundaries, commands and ports, HTTP/Ent mapping, safe errors and pagination |
 | [Coding conventions](go/coding-conventions.md) | Go names and dependency roles, five-total-parameter boundary, command package, entity pointers/plural collections, spacing and project-local golangci-lint |
 | [Behavior ownership](go/behavior-ownership.md) | Readable orchestration; composed decisions, collection calculations, application input/result behavior and representation mapping; worked fragment and direct checks |
-| [Domain](go/domain.md) | Invariants, entities/values/aggregates, construction versus hydration, identity/time/money and bounded contexts |
-| [Data and transactions](go/data-and-transactions.md) | Context propagation, existing adapters with `txCtx`, SQL/Ent binding and lifecycle, constraints/concurrency, queries, migrations and caches |
+| [Domain](go/domain.md) | Invariants, entities/values/aggregates and aggregate-unit persistence, construction versus hydration, identity/time/money and bounded contexts |
+| [Data and transactions](go/data-and-transactions.md) | Context propagation, existing adapters with `txCtx`, SQL/Ent binding and lifecycle, precondition steps, fencing, aggregate-scoped SQL, constraints/concurrency, queries, migrations and caches |
 | [Reliability and events](go/reliability-and-events.md) | Deadlines, retries, idempotency, outbox/inbox, ordering, irreversible effects and reconciliation |
 | [Security and operations](go/security-and-operations.md) | Identity/tenancy, input safety, private causes/public errors, execution-ID generation/propagation, flat JSON logs/caller/detail ownership, lifecycle, deployment and recovery |
 | [Testing and evolution](go/testing-and-evolution.md) | Behavioral evidence at domain/service/HTTP/database boundaries, concurrency, enforcement, legacy adoption and framework drift |

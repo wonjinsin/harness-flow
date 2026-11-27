@@ -1,4 +1,4 @@
-package usecase
+package orchestration
 
 import (
 	"context"
@@ -11,17 +11,17 @@ import (
 	outport "example.com/architecture-handbook/internal/core/port/out"
 )
 
-type UserUseCase struct {
+type UserOrchestrator struct {
 	userProvider    outport.UserProvider
 	userRepository  outport.UserRepository
 	auditRepository outport.AuditRepository
 	transactor      outport.Transactor
 }
 
-var _ inport.UserUseCase = (*UserUseCase)(nil)
+var _ inport.UserUseCase = (*UserOrchestrator)(nil)
 
-func NewUserUseCase(userProvider outport.UserProvider, userRepository outport.UserRepository, auditRepository outport.AuditRepository, transactor outport.Transactor) *UserUseCase {
-	return &UserUseCase{
+func NewUserOrchestrator(userProvider outport.UserProvider, userRepository outport.UserRepository, auditRepository outport.AuditRepository, transactor outport.Transactor) *UserOrchestrator {
+	return &UserOrchestrator{
 		userProvider:    userProvider,
 		userRepository:  userRepository,
 		auditRepository: auditRepository,
@@ -29,7 +29,7 @@ func NewUserUseCase(userProvider outport.UserProvider, userRepository outport.Us
 	}
 }
 
-func (s *UserUseCase) CreateUser(ctx context.Context, input command.CreateUserCommand) (*domain.User, error) {
+func (s *UserOrchestrator) CreateUser(ctx context.Context, input command.CreateUserCommand) (*domain.User, error) {
 	user, err := domain.NewUser(input.Name, input.Email, time.Now())
 	if err != nil {
 		return nil, err
@@ -49,7 +49,7 @@ func (s *UserUseCase) CreateUser(ctx context.Context, input command.CreateUserCo
 	return created, nil
 }
 
-func (s *UserUseCase) GetUser(ctx context.Context, id int) (*domain.User, error) {
+func (s *UserOrchestrator) GetUser(ctx context.Context, id int) (*domain.User, error) {
 	if id < 1 {
 		return nil, fmt.Errorf("%w: user ID must be positive", domain.ErrInvalidInput)
 	}
