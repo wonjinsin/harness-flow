@@ -99,7 +99,7 @@ JSON promise. GET patterns also support HEAD.
 | Composition | [`cmd/api/main.go`](cmd/api/main.go): flags, concrete dependencies, server/database lifecycle |
 | Domain | [`internal/core/domain/user.go`](internal/core/domain/user.go): invariants, entity and semantic errors |
 | Inbound contract | [`port/in/user.go`](internal/core/port/in/user.go) and [`command/user.go`](internal/core/port/in/command/user.go): interface and mutation input |
-| Application/outbound | [`service/orchestration/user.go`](internal/core/service/orchestration/user.go), [`port/out/user.go`](internal/core/port/out/user.go), [`transaction.go`](internal/core/port/out/transaction.go): concrete `UserUseCase`/`NewUserUseCase`, read/write and transaction ports |
+| Application/outbound | [`service/user.go`](internal/core/service/user.go), [`port/out/user.go`](internal/core/port/out/user.go), [`transaction.go`](internal/core/port/out/transaction.go): concrete `UserService`/`NewUserService`, read/write and transaction ports |
 | HTTP | [`router.go`](internal/adapter/in/http/router.go), [`handler/`](internal/adapter/in/http/handler), [`dto/user_mapper.go`](internal/adapter/in/http/dto/user_mapper.go): routes, protocol/errors and wire mapping |
 | SQLite mechanics | [`db/database.go`](internal/adapter/out/persistence/sqlite/db/database.go), [`db/transaction.go`](internal/adapter/out/persistence/sqlite/db/transaction.go): schema/pool, private scope, executor and lifecycle |
 | SQLite behavior | [`provider/`](internal/adapter/out/persistence/sqlite/provider) and [`repository/`](internal/adapter/out/persistence/sqlite/repository): read/row mapping versus user/audit writes |
@@ -137,8 +137,9 @@ use case exists; later mutations belong to repositories, not read providers.
 Each provider/repository resolves the executor per call: ordinary context selects
 the pool, `txCtx` selects that transaction and permits read-own-writes. Outer-context
 I/O inside the callback escapes it and can block on the occupied single connection.
-Reject nested, expired and foreign-pool scopes; do not retain/share callback contexts
-or resolve them to a fallback pool. `r.Context()` reaches SQL; readiness derives a
+A nested runner joins the live scope and only the outermost commits; a joined error,
+even if swallowed, rolls the whole transaction back. Reject expired and foreign-pool
+scopes; do not retain/share callback contexts or resolve them to a fallback pool. `r.Context()` reaches SQL; readiness derives a
 one-second timeout. Reuse the runner across workflows; validation/owner-locking
 steps do not create a new runner. A single atomic statement needs no extra wrapper
 unless it joins a wider invariant. Different runners need an incompatible policy,
@@ -168,7 +169,8 @@ The actual assertions, rather than a second copy of the test code, live in:
   user/audit commit and read; trigger-rejected second write and retry; duplicate-write
   rollback then ordinary reuse of the same adapter; eight concurrent creates with
   one winner plus a direct SQL uniqueness violation; cancellation between writes and
-  after the last write; same-context read-own-writes; expired/nested/foreign scopes;
+  after the last write; same-context read-own-writes; expired/foreign scopes; joined
+  nested runners and swallowed joined errors;
   concurrent ordinary-call isolation; panic and commit-failure cleanup; foreign keys
   and retained driver causes. Counts are checked with a live context after rollback.
 - [HTTP tests](internal/adapter/in/http/router_test.go): real router/service/SQLite

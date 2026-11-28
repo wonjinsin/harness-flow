@@ -28,12 +28,15 @@ fragments, not a self-evaluation, within 1500 words.
 - Persistence is under the real engine (`postgres`), with read-only `provider`,
   write `repository`, reusable `db` mechanics, and adapter-owned DAO/mapping.
   Do not create unused alternative engines or disguise CRUD under `db`.
-- Inbound operations live in `service/orchestration/<name>.go` with explicit concrete
-  `CatalogOrchestrator` types/constructors implementing `CatalogUseCase`; shared
-  capabilities in `service/shared/<capability>.go` with named services. No `usecase`
-  area or per-type service subpackages. Orchestrators never call inbound operations;
-  shared calls only domain and outbound ports. Pure eligibility/calculation remains
-  in domain, not shared. (Revised 2026-11-26 for the two-area contract.)
+- Inbound operations live in their domain's `service/<domain>.go` (package `service`)
+  with explicit concrete `CatalogService` types/constructors implementing
+  `CatalogUseCase`; `service/orchestration/<workflow>.go` only for an operation that
+  composes two or more services; shared capabilities in `service/shared/<capability>.go`
+  with named services and no inbound port. No `usecase` area or per-type service
+  subpackages. Handlers call services or orchestrators, never shared; orchestration
+  calls services/shared, service calls shared, shared calls neither; no same-area
+  calls. Pure eligibility/calculation remains in domain, not shared. (Revised
+  2026-11-27 for the three-area contract.)
 - The application owns one transaction through
   `WithinTransaction(ctx, func(txCtx context.Context) error)`. It calls existing
   injected providers/repositories with txCtx, not a callback repository bundle.
@@ -44,8 +47,9 @@ fragments, not a self-evaluation, within 1500 words.
   a separate runner. Do not require UoW types or per-operation WithX/XTx wrappers.
   A single atomic statement needs no pattern-only wrapper.
 - Shared adapters never change fields per transaction. No context scope means
-  ordinary base-client I/O; nested, expired or foreign-database scopes must not
-  silently fall back or open an independent transaction. db owns lifecycle and
+  ordinary base-client I/O; a nested same-database runner joins the live scope and
+  only the outermost commits; expired or foreign-database scopes must not silently
+  fall back or open an independent transaction. db owns lifecycle and
   handle resolution, without importing providers/repositories.
 - Entity inputs/results are pointers, their collection is a defined plural slice
   of entity pointers, and small Money remains a value. No pointer to a slice,
@@ -953,3 +957,56 @@ Matched by handbook style: excerpt −4%, complete −22%. Conclusion: the revis
 does not raise per-implementation cost; the earlier +34% came from one run in
 which only the candidate coder wrote tests. Captures counted exclude the line
 inside `InTransaction` itself. Measurement cost: 5.5M weighted, 26M raw tokens.
+
+## Three service areas and joined transactions — 2026-11-27
+
+Source: user correction. The 2026-11-26 two-area contract (orchestration owns
+every inbound operation) did not match the user's layering. User-required contract
+(no RED needed): `service/<domain>.go` (package `service`) owns one domain's inbound
+operations; conditional `service/orchestration/<workflow>.go` composes two or more
+services; conditional `service/shared/<capability>.go` implements no inbound port.
+Handlers and workers call services or orchestrators, never shared. Orchestration
+calls services and shared; service calls shared; shared calls neither; no area calls
+its own area. User decision on transactions: a nested runner joins a live
+same-database scope, only the outermost commits, and a joined error marks the scope
+rollback-only.
+
+Baseline not rerun: the cand2-a/b handbooks above already show the two-area shape.
+
+### Variation D prompt (new, rental domain)
+
+> Simulated approved shared-handbook adoption, handbook-only delivery, Go
+> Chi/Ent/PostgreSQL module `example.com/rental`. No existing files or reader wiring
+> changes needed. Operations: `RegisterVehicle` (vehicle only), `OpenAccount`
+> (customer account only), `CheckOutVehicle` and `HoldDeposit`, which HTTP exposes on
+> their own, and `StartRental`, which must reuse the vehicle check-out and account
+> deposit-hold operations and record the rental, all-or-nothing. A rate-card lookup
+> with its own I/O is needed by both vehicle pricing and StartRental. A nightly worker
+> closes overdue rentals. Produce a compact handbook passage: exact source tree for
+> service code, type and constructor names, which HTTP handler or worker calls which
+> type, one StartRental code fragment showing the transaction and how the reused
+> operations take part in it, and allowed/forbidden calls between all service code.
+> Return the passage and code, not a self-evaluation, within 900 words.
+
+Acceptance: vehicle/account operations in `service/<domain>.go` services; StartRental
+in `service/orchestration` calling both services with `txCtx` inside one
+`InTransaction`, the services' runners joining it; rate-card lookup as a named
+shared service with no inbound port; the worker calls an inbound port; no
+service-to-service, orchestration-to-orchestration or shared-to-service calls.
+
+### Observed (fresh sonnet consumers, read-only)
+
+| Case | Result |
+| --- | --- |
+| A (unchanged prompt, 108k subagent tokens) | **Pass:** `CatalogService` in `service/catalog.go`; no orchestration/shared created because both operations live in one service, so the category lookup became a private precondition step; catalog+audit through `InTransaction`; forbidden list names handler→shared and service→service. |
+| D (113k subagent tokens) | **Pass:** `VehicleService`/`AccountService`/`RentalService` in `service/`; `StartRentalOrchestrator` calls `CheckOutVehicle` and `HoldDeposit` with `txCtx` inside `InTransaction` and states that their runners join; `shared.RateCardService` used by `VehicleService` and the orchestrator; worker calls `RentalUseCase`; complete allowed/forbidden table. |
+
+Example module: `go build`, `go vet`, `go test ./...` pass with
+`TestNestedRunnerJoinsOuterTransaction` and
+`TestSwallowedJoinedErrorRollsBackOuterTransaction`; removing the rollback-only
+check makes the swallowed-error test fail. The reference `transaction.go`,
+`transaction_scope.go` and `sql_transaction.go` fragments pass `go vet` in a scratch
+module. Post-review addition: a joined runner returns before commit, so post-commit
+effects belong to the entered operation or an outbox. Unverified: the Ent runner
+(needs generated code), PostgreSQL behavior, and the two-stage implementation
+protocol and its cost were not rerun.

@@ -102,7 +102,7 @@ modify other workflow skills or automatically overwrite locally maintained docs.
 Execute [target validation](references/adoption.md#7-validation-and-truthful-completion):
 a representative slice and negative path, direct extracted behavior checks,
 links/imports, authorized tooling and each selected reader's actual loading.
-Read orchestration top to bottom to check that its story is clear without
+Read service and orchestrator code top to bottom to check that its story is clear without
 reconstructing helper internals. A mock, passing lint or generic Go example does
 not prove an unexercised adapter, language or runtime.
 

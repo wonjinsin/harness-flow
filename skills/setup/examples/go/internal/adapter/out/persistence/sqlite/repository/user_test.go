@@ -15,7 +15,7 @@ import (
 	"example.com/architecture-handbook/internal/adapter/out/persistence/sqlite/repository"
 	"example.com/architecture-handbook/internal/core/domain"
 	"example.com/architecture-handbook/internal/core/port/in/command"
-	"example.com/architecture-handbook/internal/core/service/orchestration"
+	"example.com/architecture-handbook/internal/core/service"
 )
 
 func newDatabase(t *testing.T) (context.Context, *sql.DB, *provider.UserProvider, *sqlitedb.Transactor) {
@@ -64,7 +64,7 @@ func assertCounts(t *testing.T, ctx context.Context, db *sql.DB, want rowCounts)
 
 func TestCreateUserCommitsUserAndAuditAndCanBeRead(t *testing.T) {
 	ctx, db, userProvider, transactor := newDatabase(t)
-	users := orchestration.NewUserOrchestrator(userProvider, repository.NewUserRepository(db), repository.NewAuditRepository(db), transactor)
+	users := service.NewUserService(userProvider, repository.NewUserRepository(db), repository.NewAuditRepository(db), transactor)
 	created, err := users.CreateUser(ctx, command.CreateUserCommand{Name: " Alice ", Email: "ALICE@example.com"})
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func TestAuditConstraintFailureRollsBackFirstWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	users := orchestration.NewUserOrchestrator(userProvider, repository.NewUserRepository(db), repository.NewAuditRepository(db), transactor)
+	users := service.NewUserService(userProvider, repository.NewUserRepository(db), repository.NewAuditRepository(db), transactor)
 	_, err = users.CreateUser(ctx, command.CreateUserCommand{Name: "Alice", Email: "alice@example.com"})
 	if err == nil {
 		t.Fatal("creation succeeded despite the database rejecting the audit write")
@@ -139,7 +139,7 @@ func TestAuditConstraintFailureRollsBackFirstWrite(t *testing.T) {
 
 func TestConcurrentDuplicateEmailHasOneWinnerAndDatabaseConstraint(t *testing.T) {
 	ctx, db, userProvider, transactor := newDatabase(t)
-	users := orchestration.NewUserOrchestrator(userProvider, repository.NewUserRepository(db), repository.NewAuditRepository(db), transactor)
+	users := service.NewUserService(userProvider, repository.NewUserRepository(db), repository.NewAuditRepository(db), transactor)
 	const callers = 8
 	start := make(chan struct{})
 	results := make(chan error, callers)
@@ -299,8 +299,8 @@ func TestTransactionScopeExpiresAfterCallback(t *testing.T) {
 			if err := transactor.WithinTransaction(escaped, func(context.Context) error {
 				t.Fatal("runner accepted an expired scope")
 				return nil
-			}); !errors.Is(err, sqlitedb.ErrNestedTransaction) {
-				t.Fatalf("expired runner error = %v, want ErrNestedTransaction", err)
+			}); !errors.Is(err, sqlitedb.ErrTransactionScopeExpired) {
+				t.Fatalf("expired runner error = %v, want ErrTransactionScopeExpired", err)
 			}
 			want := rowCounts{}
 			if outcome == "commit" {
@@ -311,26 +311,68 @@ func TestTransactionScopeExpiresAfterCallback(t *testing.T) {
 	}
 }
 
-func TestNestedTransactionsRejectExistingScopeWithoutOpeningAnotherTransaction(t *testing.T) {
-	ctx, db, _, transactor := newDatabase(t)
-	_, otherDB, _, otherTransactor := newDatabase(t)
-	err := transactor.WithinTransaction(ctx, func(txCtx context.Context) error {
-		for _, runner := range []*sqlitedb.Transactor{transactor, otherTransactor} {
-			err := runner.WithinTransaction(txCtx, func(context.Context) error {
-				t.Fatal("nested callback ran")
+func TestNestedRunnerJoinsOuterTransaction(t *testing.T) {
+	for _, outcome := range []string{"commit", "rollback"} {
+		t.Run(outcome, func(t *testing.T) {
+			ctx, db, _, transactor := newDatabase(t)
+			_, otherDB, _, otherTransactor := newDatabase(t)
+			userRepository := repository.NewUserRepository(db)
+			input := newUser(t, "Alice", "alice@example.com")
+			outerErr := errors.New("roll back outer transaction")
+			err := transactor.WithinTransaction(ctx, func(txCtx context.Context) error {
+				// The single SQLite connection is held, so an independent transaction would block.
+				if err := transactor.WithinTransaction(txCtx, func(joinedCtx context.Context) error {
+					_, err := userRepository.Insert(joinedCtx, input)
+					return err
+				}); err != nil {
+					return err
+				}
+				if err := otherTransactor.WithinTransaction(txCtx, func(context.Context) error {
+					t.Fatal("foreign runner joined the scope")
+					return nil
+				}); !errors.Is(err, sqlitedb.ErrTransactionPoolMismatch) {
+					t.Fatalf("foreign runner error = %v, want ErrTransactionPoolMismatch", err)
+				}
+				if outcome == "rollback" {
+					return outerErr
+				}
 				return nil
 			})
-			if !errors.Is(err, sqlitedb.ErrNestedTransaction) {
-				t.Fatalf("nested transaction error = %v, want ErrNestedTransaction", err)
+			want := rowCounts{users: 1}
+			if outcome == "rollback" {
+				if !errors.Is(err, outerErr) {
+					t.Fatalf("outer error = %v, want rollback error", err)
+				}
+				want = rowCounts{}
+			} else if err != nil {
+				t.Fatal(err)
 			}
+			assertCounts(t, ctx, db, want)
+			assertCounts(t, ctx, otherDB, rowCounts{})
+		})
+	}
+}
+
+func TestSwallowedJoinedErrorRollsBackOuterTransaction(t *testing.T) {
+	ctx, db, _, transactor := newDatabase(t)
+	userRepository := repository.NewUserRepository(db)
+	input := newUser(t, "Alice", "alice@example.com")
+	joinedErr := errors.New("joined operation failed")
+	err := transactor.WithinTransaction(ctx, func(txCtx context.Context) error {
+		if _, err := userRepository.Insert(txCtx, input); err != nil {
+			return err
+		}
+		if err := transactor.WithinTransaction(txCtx, func(context.Context) error {
+			return joinedErr
+		}); !errors.Is(err, joinedErr) {
+			t.Fatalf("joined error = %v, want joined failure", err)
 		}
 		return nil
 	})
-	if err != nil {
-		t.Fatal(err)
+	if !errors.Is(err, sqlitedb.ErrTransactionRollbackOnly) {
+		t.Fatalf("outer error = %v, want ErrTransactionRollbackOnly", err)
 	}
 	assertCounts(t, ctx, db, rowCounts{})
-	assertCounts(t, ctx, otherDB, rowCounts{})
 }
 
 func TestForeignPoolScopeRejectsRepositoryAndProviderOperations(t *testing.T) {

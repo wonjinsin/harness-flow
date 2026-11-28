@@ -44,7 +44,7 @@ map, not a second definition of the contracts.
 | [Architecture](go/architecture.md) | Canonical tree and file placement, dependency direction, service-area call restrictions, composition and growth |
 | [Layers](go/layers.md) | Complete create/get/list boundaries, commands and ports, HTTP/Ent mapping, safe errors and pagination |
 | [Coding conventions](go/coding-conventions.md) | Go names and dependency roles, five-total-parameter boundary, command package, entity pointers/plural collections, spacing and project-local golangci-lint |
-| [Behavior ownership](go/behavior-ownership.md) | Readable orchestration; composed decisions, collection calculations, application input/result behavior and representation mapping; worked fragment and direct checks |
+| [Behavior ownership](go/behavior-ownership.md) | Readable service code; composed decisions, collection calculations, application input/result behavior and representation mapping; worked fragment and direct checks |
 | [Domain](go/domain.md) | Invariants, entities/values/aggregates and aggregate-unit persistence, construction versus hydration, identity/time/money and bounded contexts |
 | [Data and transactions](go/data-and-transactions.md) | Context propagation, existing adapters with `txCtx`, SQL/Ent binding and lifecycle, precondition steps, fencing, aggregate-scoped SQL, constraints/concurrency, queries, migrations and caches |
 | [Reliability and events](go/reliability-and-events.md) | Deadlines, retries, idempotency, outbox/inbox, ordering, irreversible effects and reconciliation |

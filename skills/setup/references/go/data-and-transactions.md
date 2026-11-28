@@ -41,13 +41,15 @@ SQL `BeginTx` context lasts through commit/rollback; cancellation causes rollbac
 
 Choose the boundary from the fact: stock decrement plus reservation insert needs one application transaction, not independent repository transactions or a whole-request wrapper. Independent atomic statements need no runner.
 
-Core's `internal/core/port/out` (`outport`) owns contracts, never SQL/Ent handles. Reuse one `Transactor` per database; only orchestration and shared services call it. Adapters never hold one or begin a transaction, and a lock-taking adapter method fails without a scope through one scope-required resolver in `db`. Forbidden: per-policy callback runners (`WithAccountLock(ctx, fn)`), repository bundles, `WithX`/`XTx` contracts, HTTP-wide transaction middleware. Choose suitable isolation; different databases cannot share a local transaction. This example rejects nesting; already-scoped helpers use the supplied context.
+Core's `internal/core/port/out` (`outport`) owns contracts, never SQL/Ent handles. Reuse one `Transactor` per database; only services, orchestrators and shared capabilities call it. Adapters never hold one or begin a transaction, and a lock-taking adapter method fails without a scope through one scope-required resolver in `db`. Forbidden: per-policy callback runners (`WithAccountLock(ctx, fn)`), repository bundles, `WithX`/`XTx` contracts, HTTP-wide transaction middleware. Choose suitable isolation; different databases cannot share a local transaction.
 
-**Precondition step.** Name a lock-and-check sequence that several transactions start with once: a private orchestrator method, or a shared capability when two or more orchestrators use it. Call it first with `txCtx`; it returns the locked, validated state and never takes a callback. Lock in the one global order the handbook declares (e.g. tenant → parent → job); a path that cannot locks only its own aggregate, in its own transaction.
+**Joining.** A runner called with a live scope of its own database joins it: the callback runs in that scope and only the outermost runner commits. This lets an orchestrator run several services' operations in one transaction while each service still opens its own when entered directly. A joined callback error marks the scope rollback-only, so the outermost runner rolls back even if a caller swallows that error; propagate it instead. A joined runner returns before anything commits, so post-commit effects (publish, cache invalidation, external calls) belong to the entered operation after its outermost runner returns, or to an outbox. Expired, foreign-database and malformed scopes fail and never open an independent transaction.
+
+**Precondition step.** Name a lock-and-check sequence that several transactions start with once: a private method of its service or orchestrator, or a shared capability when two or more of them use it. Call it first with `txCtx`; it returns the locked, validated state and never takes a callback. Lock in the one global order the handbook declares (e.g. tenant → parent → job); a path that cannot locks only its own aggregate, in its own transaction.
 
 **Fencing.** Check a lease once per transaction, in that step: the job repository locks its row `FOR UPDATE`, then the step checks holder, generation and lease. That repository's own-row writes stay conditional on those columns and require one affected row; other repositories never re-check the fence, and a non-locking pre-read is not one.
 
-The next three sections use [domain's reservation](domain.md) and module `example.com/reservations` (substitute the target module). Stock/reservation orchestration belongs in `service/orchestration/reservation.go`, in the flat `orchestration` package, without calling other inbound operations even through interfaces. Its existing injected adapters work independently with ordinary `ctx` and transactionally with `txCtx`; shared fields never switch handles.
+The next four sections use [domain's reservation](domain.md) and module `example.com/reservations` (substitute the target module). Stock decrement plus reservation insert is one reservation operation in `service/reservation.go` (package `service`): it calls the stock and reservation repositories, not another service. Its existing injected adapters work independently with ordinary `ctx` and transactionally with `txCtx`; shared fields never switch handles.
 
 ### Outbound port: existing repositories and a context callback
 
@@ -92,7 +94,8 @@ type Transactor interface {
     WithinTransaction(context.Context, func(txCtx context.Context) error) error
 }
 
-// InTransaction returns fn's result only after a successful commit.
+// InTransaction returns fn's result after commit, or, when joined, after fn succeeds
+// inside the caller's still-open transaction.
 func InTransaction[T any](ctx context.Context, t Transactor, fn func(context.Context) (T, error)) (T, error) {
     var out T
     err := t.WithinTransaction(ctx, func(txCtx context.Context) (err error) {
@@ -155,12 +158,12 @@ type ReservationUseCase interface {
 
 The parent `in` imports child `command`, never the reverse or a concrete service. Queries/results stay in the parent; implementation-owned inputs invert the boundary.
 
-### Application orchestration: return success only after commit
+### Application service: return success only after commit
 
-`internal/core/service/orchestration/reservation.go` declares `ReservationOrchestrator` and `NewReservationOrchestrator`; consumer-owned `Clock` is wired by composition. Resolve/authorize `Tenant`; never trust a JSON tenant field.
+`internal/core/service/reservation.go` declares `ReservationService` and `NewReservationService`; consumer-owned `Clock` is wired by composition. Resolve/authorize `Tenant`; never trust a JSON tenant field.
 
 ```go
-package orchestration
+package service
 
 import (
     "context"
@@ -177,24 +180,24 @@ type Clock interface {
     Now() time.Time
 }
 
-type ReservationOrchestrator struct {
+type ReservationService struct {
     transactor      outport.Transactor
     stockRepo       outport.StockRepository
     reservationRepo outport.ReservationRepository
     clock           Clock
 }
 
-var _ inport.ReservationUseCase = (*ReservationOrchestrator)(nil)
+var _ inport.ReservationUseCase = (*ReservationService)(nil)
 
-func NewReservationOrchestrator(transactor outport.Transactor, stockRepo outport.StockRepository,
-    reservationRepo outport.ReservationRepository, clock Clock) *ReservationOrchestrator {
-    return &ReservationOrchestrator{
+func NewReservationService(transactor outport.Transactor, stockRepo outport.StockRepository,
+    reservationRepo outport.ReservationRepository, clock Clock) *ReservationService {
+    return &ReservationService{
         transactor: transactor, stockRepo: stockRepo,
         reservationRepo: reservationRepo, clock: clock,
     }
 }
 
-func (s *ReservationOrchestrator) Reserve(ctx context.Context, cmd command.ReserveCommand) (*domain.Reservation, error) {
+func (s *ReservationService) Reserve(ctx context.Context, cmd command.ReserveCommand) (*domain.Reservation, error) {
     if err := ctx.Err(); err != nil {
         return nil, err
     }
@@ -220,9 +223,51 @@ func (s *ReservationOrchestrator) Reserve(ctx context.Context, cmd command.Reser
 
 Preallocated reservation ID keeps identity policy separate; inbound IDs confer no authority. Idempotency may supply a stable ID, but this example implements atomicity, not an idempotency protocol.
 
-Return/publish success or invalidate cache only after commit, never in the callback. A later HTTP socket failure cannot undo commit.
+Return/publish success or invalidate cache only after the outermost commit, never in the callback; see Joining. A later HTTP socket failure cannot undo commit.
 
 **Verify:** stock failure skips insert; insert failure rolls stock back; commit failure returns no success; every read/write/helper uses `txCtx`, never root handles; the same adapters support ordinary independent calls.
+
+### Orchestration: one transaction across services
+
+When checkout must reserve stock and place an order atomically, `internal/core/service/orchestration/checkout.go` composes the two services. It declares the narrow contracts it calls; composition wires `*service.ReservationService` and an `OrderService` into them. Each service's own runner joins `txCtx`, so the orchestrator commits once. `Order`, `CheckoutCommand`, `PlaceOrderCommand`, `inport.CheckoutUseCase` and `NewCheckoutOrchestrator` follow the reservation pattern.
+
+```go
+package orchestration
+
+import (
+    "context"
+    "fmt"
+
+    "example.com/reservations/internal/core/domain"
+    "example.com/reservations/internal/core/port/in/command"
+    outport "example.com/reservations/internal/core/port/out"
+)
+
+type reservationReserver interface {
+    Reserve(context.Context, command.ReserveCommand) (*domain.Reservation, error)
+}
+
+type orderPlacer interface {
+    PlaceOrder(context.Context, command.PlaceOrderCommand) (*domain.Order, error)
+}
+
+type CheckoutOrchestrator struct {
+    transactor   outport.Transactor
+    reservations reservationReserver
+    orders       orderPlacer
+}
+
+func (o *CheckoutOrchestrator) Checkout(ctx context.Context, cmd command.CheckoutCommand) (*domain.Order, error) {
+    return outport.InTransaction(ctx, o.transactor, func(txCtx context.Context) (*domain.Order, error) {
+        if _, err := o.reservations.Reserve(txCtx, cmd.Reservation); err != nil {
+            return nil, fmt.Errorf("reserve stock: %w", err)
+        }
+        return o.orders.PlaceOrder(txCtx, cmd.Order)
+    })
+}
+```
+
+**Verify:** an order failure rolls back the joined reservation; the orchestrator never calls another orchestrator, and neither service calls the other.
 
 ## 3. Explicit PostgreSQL / `database/sql` implementation
 
@@ -275,7 +320,7 @@ import "errors"
 type transactionScopeKey struct{}
 
 var (
-    ErrNestedTransaction         = errors.New("nested transaction is not supported")
+    ErrTransactionRollbackOnly   = errors.New("joined transaction failed; rolled back")
     ErrInvalidTransactionScope   = errors.New("invalid transaction scope")
     ErrTransactionScopeExpired   = errors.New("transaction scope expired")
     ErrTransactionPoolMismatch   = errors.New("transaction belongs to another pool")
@@ -306,20 +351,28 @@ type SQLExecutor interface {
 }
 
 type sqlScope struct {
-    pool   *sql.DB
-    tx     *sql.Tx
-    active atomic.Bool
+    pool         *sql.DB
+    tx           *sql.Tx
+    active       atomic.Bool
+    rollbackOnly atomic.Bool
 }
 
 func Executor(ctx context.Context, pool *sql.DB) (SQLExecutor, error) {
     if err := ctx.Err(); err != nil {
         return nil, err
     }
-    value := ctx.Value(transactionScopeKey{})
-    if value == nil {
+    if ctx.Value(transactionScopeKey{}) == nil {
         return pool, nil // Ordinary independent operation only.
     }
-    scope, ok := value.(*sqlScope)
+    scope, err := liveSQLScope(ctx, pool)
+    if err != nil {
+        return nil, err
+    }
+    return scope.tx, nil
+}
+
+func liveSQLScope(ctx context.Context, pool *sql.DB) (*sqlScope, error) {
+    scope, ok := ctx.Value(transactionScopeKey{}).(*sqlScope)
     if !ok || scope == nil {
         return nil, ErrInvalidTransactionScope
     }
@@ -329,7 +382,7 @@ func Executor(ctx context.Context, pool *sql.DB) (SQLExecutor, error) {
     if scope.pool != pool {
         return nil, ErrTransactionPoolMismatch
     }
-    return scope.tx, nil
+    return scope, nil
 }
 
 type SQLTransactor struct {
@@ -344,12 +397,20 @@ var _ outport.Transactor = (*SQLTransactor)(nil)
 
 func (t *SQLTransactor) WithinTransaction(ctx context.Context,
     fn func(txCtx context.Context) error) (err error) {
-    // Reject any existing capability, including expired or foreign scopes.
-    if ctx.Value(transactionScopeKey{}) != nil {
-        return ErrNestedTransaction
-    }
     if err := ctx.Err(); err != nil {
         return err
+    }
+    if ctx.Value(transactionScopeKey{}) != nil {
+        // Join the caller's live scope; only the outermost runner commits.
+        scope, scopeErr := liveSQLScope(ctx, t.pool)
+        if scopeErr != nil {
+            return scopeErr // Never open an independent transaction.
+        }
+        if err := fn(ctx); err != nil {
+            scope.rollbackOnly.Store(true) // A swallowed error must not commit.
+            return err
+        }
+        return nil
     }
     tx, err := t.pool.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
     if err != nil {
@@ -370,6 +431,9 @@ func (t *SQLTransactor) WithinTransaction(ctx context.Context,
     scope.active.Store(false) // Callback capability ends before commit.
     if err != nil {
         return err
+    }
+    if scope.rollbackOnly.Load() {
+        return ErrTransactionRollbackOnly
     }
     if err = ctx.Err(); err != nil {
         return err
@@ -474,7 +538,7 @@ Deferred rollback covers callback error/cancellation/panic and ignores SQL's pos
 
 Cancellation can race the pre-commit check; never turn acknowledged commit into apparent rollback with a post-commit check. Never bypass resolver errors via root I/O, outer context, or mutable `r.pool`/`r.tx`.
 
-**Verify:** constraint failure after decrement rolls stock back on an independent connection; panic/cancel releases pool capacity; commit failure returns no success. Trace all reads/writes under a multi-connection pool; nested, saved-after-success/error/panic, malformed, foreign-pool, and wrong-adapter scopes must issue no root work. Also exercise ordinary adapter reuse.
+**Verify:** constraint failure after decrement rolls stock back on an independent connection; panic/cancel releases pool capacity; commit failure returns no success. Trace all reads/writes under a multi-connection pool; a joined runner commits nothing itself, and a joined error rolls the outer transaction back even when swallowed. Saved-after-success/error/panic, malformed, foreign-pool, and wrong-adapter scopes must issue no root work. Also exercise ordinary adapter reuse.
 
 ## 4. Concrete Ent adaptation
 
@@ -510,20 +574,28 @@ import (
 )
 
 type entScope struct {
-    root   *ent.Client
-    client *ent.Client
-    active atomic.Bool
+    root         *ent.Client
+    client       *ent.Client
+    active       atomic.Bool
+    rollbackOnly atomic.Bool
 }
 
 func Client(ctx context.Context, root *ent.Client) (*ent.Client, error) {
     if err := ctx.Err(); err != nil {
         return nil, err
     }
-    value := ctx.Value(transactionScopeKey{})
-    if value == nil {
+    if ctx.Value(transactionScopeKey{}) == nil {
         return root, nil
     }
-    scope, ok := value.(*entScope)
+    scope, err := liveEntScope(ctx, root)
+    if err != nil {
+        return nil, err
+    }
+    return scope.client, nil
+}
+
+func liveEntScope(ctx context.Context, root *ent.Client) (*entScope, error) {
+    scope, ok := ctx.Value(transactionScopeKey{}).(*entScope)
     if !ok || scope == nil {
         return nil, ErrInvalidTransactionScope
     }
@@ -533,7 +605,7 @@ func Client(ctx context.Context, root *ent.Client) (*ent.Client, error) {
     if scope.root != root {
         return nil, ErrTransactionClientMismatch
     }
-    return scope.client, nil
+    return scope, nil
 }
 
 type EntTransactor struct {
@@ -548,11 +620,19 @@ var _ outport.Transactor = (*EntTransactor)(nil)
 
 func (t *EntTransactor) WithinTransaction(ctx context.Context,
     fn func(txCtx context.Context) error) (err error) {
-    if ctx.Value(transactionScopeKey{}) != nil {
-        return ErrNestedTransaction
-    }
     if err := ctx.Err(); err != nil {
         return err
+    }
+    if ctx.Value(transactionScopeKey{}) != nil {
+        scope, scopeErr := liveEntScope(ctx, t.client)
+        if scopeErr != nil {
+            return scopeErr
+        }
+        if err := fn(ctx); err != nil {
+            scope.rollbackOnly.Store(true)
+            return err
+        }
+        return nil
     }
     tx, err := t.client.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
     if err != nil {
@@ -578,6 +658,9 @@ func (t *EntTransactor) WithinTransaction(ctx context.Context,
     if err != nil {
         return err
     }
+    if scope.rollbackOnly.Load() {
+        return ErrTransactionRollbackOnly
+    }
     if err = ctx.Err(); err != nil {
         return err
     }
@@ -589,7 +672,7 @@ func (t *EntTransactor) WithinTransaction(ctx context.Context,
 }
 ```
 
-Compose runner/adapters with the exact same root pointer. Like SQL, this rejects expired/foreign/wrong-adapter scopes; hooks/helpers resolve per operation without retaining clients or mutating shared fields. The callback lifetime and panic/rollback rules above apply to both implementations.
+Compose runner/adapters with the exact same root pointer. Like SQL, this joins a live scope of the same root and rejects expired/foreign/wrong-adapter scopes; hooks/helpers resolve per operation without retaining clients or mutating shared fields. The callback lifetime and panic/rollback rules above apply to both implementations.
 
 ### Reusable Ent repositories
 

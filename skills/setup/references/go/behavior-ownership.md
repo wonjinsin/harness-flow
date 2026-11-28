@@ -1,6 +1,6 @@
 # Behavior ownership and top-to-bottom readability
 
-**Required baseline:** orchestration reads top to bottom at one level of abstraction, without making readers reconstruct predicates, collection algorithms, or conversion details. This is ownership, not a length limit.
+**Required baseline:** service and orchestrator code reads top to bottom at one level of abstraction, without making readers reconstruct predicates, collection algorithms, or conversion details. This is ownership, not a length limit.
 
 Place each decision beside the values whose meaning it defines, including read models/collections. Rich aggregates, private fields, and a class per rule are optional; behavior ownership is not. Before placing behavior use [architecture](architecture.md); for boundary implementations/types use [layers](layers.md) and [coding conventions](coding-conventions.md).
 
@@ -19,10 +19,10 @@ Use a receiver method or a named pure function spanning supplied values. DTO/DAO
 ## Write the story, then place the details
 
 Trace a real service, handler, and repository:
-actual code → meaning → owning type/package/API → orchestration call → direct behavioral check.
+actual code → meaning → owning type/package/API → service call → direct behavioral check.
 Distinguish current gaps from targets.
 
-Show the resulting orchestration as target-language code, not only prose or an
+Show the resulting service code as target-language code, not only prose or an
 owner table. Calls name inputs, outcome and mutation; guard failures beside each
 step. Keep one abstraction level.
 

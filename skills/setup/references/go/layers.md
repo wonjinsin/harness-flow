@@ -201,10 +201,10 @@ The first merges transport/storage with domain; the second bypasses construction
 
 ## 3. Application service: coordinate, do not translate protocols
 
-Place this fragment in `internal/core/service/orchestration/user.go`, in the flat `orchestration` package. `UserOrchestrator` and `NewUserOrchestrator` name the implementation and constructor; the implementation satisfies `inport.UserUseCase`. Returning an inbound interface is this example's convention; a concrete constructor return is also valid when the caller still depends on the boundary it needs.
+Place this fragment in `internal/core/service/user.go`, in package `service`. `UserService` and `NewUserService` name the implementation and constructor; the implementation satisfies `inport.UserUseCase`. Returning an inbound interface is this example's convention; a concrete constructor return is also valid when the caller still depends on the boundary it needs.
 
 ```go
-package orchestration
+package service
 
 import (
     "context"
@@ -217,19 +217,19 @@ import (
     outport "example.com/app/internal/core/port/out"
 )
 
-type UserOrchestrator struct {
+type UserService struct {
     userProvider outport.UserProvider
     userRepo     outport.UserRepository
     now          func() time.Time
 }
 
-func NewUserOrchestrator(userProvider outport.UserProvider, userRepo outport.UserRepository, now func() time.Time) inport.UserUseCase {
-    return &UserOrchestrator{userProvider: userProvider, userRepo: userRepo, now: now}
+func NewUserService(userProvider outport.UserProvider, userRepo outport.UserRepository, now func() time.Time) inport.UserUseCase {
+    return &UserService{userProvider: userProvider, userRepo: userRepo, now: now}
 }
 
-var _ inport.UserUseCase = (*UserOrchestrator)(nil)
+var _ inport.UserUseCase = (*UserService)(nil)
 
-func (s *UserOrchestrator) CreateUser(ctx context.Context, cmd command.CreateUserCommand) (*domain.User, error) {
+func (s *UserService) CreateUser(ctx context.Context, cmd command.CreateUserCommand) (*domain.User, error) {
     if err := ctx.Err(); err != nil {
         return nil, err
     }
@@ -244,7 +244,7 @@ func (s *UserOrchestrator) CreateUser(ctx context.Context, cmd command.CreateUse
     return created, nil
 }
 
-func (s *UserOrchestrator) GetUser(ctx context.Context, id int) (*domain.User, error) {
+func (s *UserService) GetUser(ctx context.Context, id int) (*domain.User, error) {
     if id <= 0 {
         return nil, inport.ErrInvalidInput
     }
@@ -255,7 +255,7 @@ func (s *UserOrchestrator) GetUser(ctx context.Context, id int) (*domain.User, e
     return u, nil
 }
 
-func (s *UserOrchestrator) ListUsers(ctx context.Context, q inport.ListUsersQuery) (inport.UserPage, error) {
+func (s *UserService) ListUsers(ctx context.Context, q inport.ListUsersQuery) (inport.UserPage, error) {
     q, err := q.Normalize()
     if err != nil {
         return inport.UserPage{}, err
@@ -270,7 +270,7 @@ func (s *UserOrchestrator) ListUsers(ctx context.Context, q inport.ListUsersQuer
 
 One atomic insert needs no ceremonial application transaction. An email precheck is advisory under concurrency; the actual named unique violation decides conflict.
 
-Composition supplies valid nonnil dependencies and `time.Now`; tests inject fixed time. Do not add fallback repositories/clocks. Before reusing operations, apply [architecture's exact service-call restrictions](architecture.md#service-areas-and-exact-call-restrictions): extract pure behavior into domain or genuine application/I/O reuse into shared, never chain peer operations.
+Composition supplies valid nonnil dependencies and `time.Now`; tests inject fixed time. Do not add fallback repositories/clocks. Before reusing operations, apply [architecture's exact service-call restrictions](architecture.md#service-areas-and-exact-call-restrictions): extract pure behavior into domain or genuine application/I/O reuse into shared, never chain same-area operations; composing two or more services belongs in orchestration.
 
 The example query policy is default 50, max 100, offset max 100000—not universal limits. Normalize for all callers, shape the result in application, and request at most one extra row from the provider.
 
@@ -280,7 +280,7 @@ The example query policy is default 50, max 100, offset max 100000—not univers
 and a hypothetical global `persistence` registry):
 
 ```go
-func (s *UserOrchestrator) CreateUser(_ context.Context, req dto.CreateUserRequest) (*ent.User, error) {
+func (s *UserService) CreateUser(_ context.Context, req dto.CreateUserRequest) (*ent.User, error) {
     client := persistence.GlobalClient()
     return client.User.Create().SetName(req.Name).SetEmail(req.Email).
         Save(context.Background())
@@ -1021,7 +1021,7 @@ Retain cohesive `internal/pkg/{constants,errors,logger,httpresponse}` mechanics,
 
 ### Composition selects all concrete adapters
 
-`cmd/api/main.go` knows concrete adapter, orchestrator and worker constructors for ordinary wiring. This fragment is inside a startup function whose `startupCtx`, validated `cfg`, and root `log` are already in scope. Standard imports include `fmt`/`time`; `db`, `provider`, and `repository` import matching `internal/adapter/out/persistence/postgres/` packages; `orchestration` imports `internal/core/service/orchestration`; `httpadapter` aliases the HTTP adapter.
+`cmd/api/main.go` knows concrete adapter, service, orchestrator and worker constructors for ordinary wiring. This fragment is inside a startup function whose `startupCtx`, validated `cfg`, and root `log` are already in scope. Standard imports include `fmt`/`time`; `db`, `provider`, and `repository` import matching `internal/adapter/out/persistence/postgres/` packages; `service` imports `internal/core/service`; `httpadapter` aliases the HTTP adapter.
 
 ```go
 client, err := db.NewEntClient(startupCtx, cfg.Database)
@@ -1036,8 +1036,8 @@ defer func() {
 
 userProvider := provider.NewUserProvider(client)
 userRepo := repository.NewUserRepository(client)
-userOrchestrator := orchestration.NewUserOrchestrator(userProvider, userRepo, time.Now)
-router := httpadapter.NewRouter(userOrchestrator, log)
+userService := service.NewUserService(userProvider, userRepo, time.Now)
+router := httpadapter.NewRouter(userService, log)
 ```
 
 Complete `http.Server`, readiness, startup failure propagation, and bounded shutdown using [security and operations](security-and-operations.md). This is wiring, not a full `main`: no child-goroutine `log.Fatal` that bypasses defers. Review invalid config, driver registration, bounded ping, failed-creation cleanup, and directly constructible test dependencies; reuse existing lifecycle conventions rather than adding another loader/container.

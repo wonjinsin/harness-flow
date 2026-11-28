@@ -15,8 +15,8 @@ Process/Handle names. Preserve accepted local/public names; report conflicts.
 These additional conventions belong to this profile, not a universal Google architecture:
 
 - Name inbound contracts and concrete services: UserUseCase/ReservationUseCase
-  implemented by UserOrchestrator/ReservationOrchestrator, and PricingService; not
-  generic UseCase/Orchestrator/Service.
+  implemented by UserService/ReservationService, CheckoutOrchestrator, and shared
+  PricingService; not generic UseCase/Orchestrator/Service.
   Follow [architecture placement](architecture.md#3-dependency-direction-is-about-imports-not-execution-order).
   Read persistence through UserProvider; mutate through UserRepository.
   AIProvider/PaymentProvider retain their external dependency roles.
@@ -31,7 +31,7 @@ These additional conventions belong to this profile, not a universal Google arch
   descriptive results; Err-prefixed sentinels, Error-suffixed types. Retain the
   accepted cause-retaining taxonomy/safe mapper, not a second error system.
 
-Composition calls orchestration.NewUserOrchestrator or shared.NewPricingService. If a constructor needs a dependency struct, name
+Composition calls service.NewUserService, orchestration.NewCheckoutOrchestrator or shared.NewPricingService. If a constructor needs a dependency struct, name
 its owner (CatalogDependencies), not a package-wide Dependencies bag. Dependencies
 belong in constructors/fields, not operation inputs; no naming-only Manager/Facade/alias.
 

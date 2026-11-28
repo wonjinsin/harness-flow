@@ -316,7 +316,7 @@ Choose one policy across create, lookup, change, import, and migration, accounti
 | --- | --- |
 | Decode JSON, parse path ID, map response | `internal/adapter/in/http/{handler,dto}` |
 | Authenticate and establish trusted caller/tenant | Inbound security middleware/application authorization boundary |
-| Load inventory, construct reservation, choose transaction, save both | `ReservationOrchestrator` in `internal/core/service/orchestration/reservation.go` (one real stock/reservation workflow) |
+| Load inventory, construct reservation, choose transaction, save both | `ReservationService` in `internal/core/service/reservation.go` (one real stock/reservation operation) |
 | Check a legal reservation transition | `internal/core/domain` entity method |
 | Calculate an agreed allocation across already supplied domain values | Domain service/function, if needed |
 | Query Ent, map nullable fields, translate constraint errors | `internal/adapter/out/persistence/postgres/{provider,repository,dao}`: providers read; repositories write; handwritten mappers hydrate |
@@ -324,7 +324,7 @@ Choose one policy across create, lookup, change, import, and migration, accounti
 
 A stateless domain function often suffices; pass typed inputs, not an application container or HTTP context values. A necessary external quote/rule lookup needs a narrow explicit port with visible deadlines/workflow ownership, not a supposedly pure calculator.
 
-Orchestrators own inbound operations; `service/shared/<capability>.go` declares a named `<Capability>Service` for application capabilities reused by two or more orchestrators, not business calculations. Call rules live in [architecture](architecture.md#service-areas-and-exact-call-restrictions).
+Services own inbound operations and orchestrators compose two or more services; `service/shared/<capability>.go` declares a named `<Capability>Service` for application capabilities reused by two or more services or orchestrators, not business calculations. Call rules live in [architecture](architecture.md#service-areas-and-exact-call-restrictions).
 
 The application obtains trusted tenant, validates command, generates ID/one `now`, constructs reservation, then conditionally decrements stock and inserts reservation in one transaction. Return after commit; the constructor knows no repository. Handlers must not own this workflow.
 

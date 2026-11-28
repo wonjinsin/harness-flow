@@ -18,7 +18,7 @@ For local CRUD, constraints and a deadline may suffice; a broker does not improv
 
 ### Placement
 
-- Domain owns invariants/facts; input ports own context-aware use cases/results. Services own operation order, recoverable states, and transaction scope. Follow [architecture](architecture.md) for orchestration/shared placement and call rules.
+- Domain owns invariants/facts; input ports own context-aware use cases/results. Services own operation order, recoverable states, and transaction scope. Follow [architecture](architecture.md) for service/orchestration/shared placement and call rules.
 - Output ports expose required persistence, transaction, vendor, and durable-event capabilities. HTTP authenticates, parses/validates, delegates, and maps outcomes—not a second workflow.
 - Idempotency, inbox and outbox records are persistence aggregates written by their own repositories inside the business `txCtx`; placement and binding follow [data and transactions](data-and-transactions.md).
 - Follow [architecture](architecture.md) for vendor adapter placement. These adapters own protocol, credentials, error translation, and documented retry rules; persistence “provider” means database reads. Add integrations only when used.

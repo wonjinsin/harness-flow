@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	ErrNestedTransaction       = errors.New("nested transactions are not supported")
+	ErrTransactionRollbackOnly = errors.New("joined transaction failed; outer transaction rolled back")
 	ErrTransactionScopeExpired = errors.New("transaction context scope has expired")
 	ErrTransactionPoolMismatch = errors.New("transaction context belongs to another database pool")
 )
@@ -17,9 +17,10 @@ var (
 type transactionScopeKey struct{}
 
 type transactionScope struct {
-	pool   *sql.DB
-	tx     *sql.Tx
-	active atomic.Bool
+	pool         *sql.DB
+	tx           *sql.Tx
+	active       atomic.Bool
+	rollbackOnly atomic.Bool
 }
 
 type DBTX interface {
@@ -58,8 +59,8 @@ func (t *Transactor) WithinTransaction(ctx context.Context, operation func(conte
 }
 
 func WithinTransaction(ctx context.Context, database *sql.DB, operation func(context.Context) error) (err error) {
-	if ctx.Value(transactionScopeKey{}) != nil {
-		return ErrNestedTransaction
+	if scope, ok := ctx.Value(transactionScopeKey{}).(*transactionScope); ok {
+		return joinTransaction(ctx, scope, database, operation)
 	}
 	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
@@ -80,11 +81,28 @@ func WithinTransaction(ctx context.Context, database *sql.DB, operation func(con
 	if err != nil {
 		return err
 	}
+	if scope.rollbackOnly.Load() {
+		return ErrTransactionRollbackOnly
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit transaction: %w", err)
+	}
+	return nil
+}
+
+// joinTransaction runs operation in the caller's live scope; only the outermost runner commits.
+func joinTransaction(ctx context.Context, scope *transactionScope, database *sql.DB, operation func(context.Context) error) error {
+	// Expired or foreign scopes fail here and never open another transaction.
+	if _, err := Executor(ctx, database); err != nil {
+		return err
+	}
+	if err := operation(ctx); err != nil {
+		// A caller that swallows this error still cannot commit partial work.
+		scope.rollbackOnly.Store(true)
+		return err
 	}
 	return nil
 }

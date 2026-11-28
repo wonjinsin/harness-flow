@@ -81,10 +81,10 @@ Cookie sessions require `Secure`, `HttpOnly`, appropriate `SameSite`, expiry/rot
 
 Pass the verified actor explicitly through the input port, not `*http.Request`, middleware context keys, JWT maps or caller roles. Jobs require defined service capabilities, not implicit admin rights.
 
-Scoped `internal/core/service/orchestration/user.go` alternative in package `orchestration`; imports: `context`, `errors`, `fmt`, `example.com/project/internal/core/domain` (replace module path). `Actor`/`UserReadPolicy` are conditional extensions from approved policy, not changes to canonical User fields/`inport.UserUseCase` or implicit allow-authenticated policy:
+Scoped `internal/core/service/user.go` alternative in package `service`; imports: `context`, `errors`, `fmt`, `example.com/project/internal/core/domain` (replace module path). `Actor`/`UserReadPolicy` are conditional extensions from approved policy, not changes to canonical User fields/`inport.UserUseCase` or implicit allow-authenticated policy:
 
 ```go
-package orchestration
+package service
 
 type Actor struct {
     Subject string
@@ -98,18 +98,18 @@ type UserReadPolicy interface {
     AuthorizeRead(context.Context, Actor, *domain.User) error
 }
 
-type UserOrchestrator struct {
+type UserService struct {
     userProvider UserProvider
     policy       UserReadPolicy
 }
 
-func NewUserOrchestrator(userProvider UserProvider, policy UserReadPolicy) *UserOrchestrator {
-    return &UserOrchestrator{userProvider: userProvider, policy: policy}
+func NewUserService(userProvider UserProvider, policy UserReadPolicy) *UserService {
+    return &UserService{userProvider: userProvider, policy: policy}
 }
 
 var ErrMissingActor = errors.New("missing actor")
 
-func (s *UserOrchestrator) GetUser(ctx context.Context, actor Actor, id int) (*domain.User, error) {
+func (s *UserService) GetUser(ctx context.Context, actor Actor, id int) (*domain.User, error) {
     if actor.Subject == "" {
         return nil, ErrMissingActor
     }
