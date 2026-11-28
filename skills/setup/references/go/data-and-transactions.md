@@ -1040,7 +1040,9 @@ type ReservationRow struct {
     CreatedAt time.Time
 }
 
-func scanReservationPage(ctx context.Context, pool *sql.DB, query string, args ...any) ([]ReservationRow, error) {
+type ReservationRows []*ReservationRow
+
+func scanReservationPage(ctx context.Context, pool *sql.DB, query string, args ...any) (ReservationRows, error) {
     executor, err := postgresdb.Executor(ctx, pool)
     if err != nil {
         return nil, err
@@ -1050,9 +1052,9 @@ func scanReservationPage(ctx context.Context, pool *sql.DB, query string, args .
         return nil, fmt.Errorf("query reservation page: %w", err)
     }
     defer rows.Close()
-    result := make([]ReservationRow, 0)
+    result := make(ReservationRows, 0)
     for rows.Next() {
-        var row ReservationRow
+        row := &ReservationRow{}
         if err := rows.Scan(&row.ID, &row.SKU, &row.Quantity, &row.State, &row.CreatedAt); err != nil {
             return nil, fmt.Errorf("scan reservation page: %w", err)
         }

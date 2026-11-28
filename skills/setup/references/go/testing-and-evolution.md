@@ -545,7 +545,7 @@ Prefer structured `go list`/`go/packages` data to substrings. A maintained check
 
 When configuring checks, follow [coding conventions](coding-conventions.md): only added runner is project-local pinned golangci-lint with owned config verified against the same compatible binary in CI. Exercise four-total/five-total parameter declarations and Command correction (`ctx` counts; receiver does not).
 
-Built-ins do not fully enforce entity/value collections, dependency roles, peer calls or blank lines between handwritten functions. Review gaps; do not add gofumpt/duplicate runners/unrequested analyzers. Generated exclusions cannot hide handwritten mappers/imports. Tool approval is not approval for global installs, broad formatting/refactors or `--fix`.
+Built-ins do not fully enforce named pointer-slice collections, dependency roles, peer calls or blank lines between handwritten functions. Review gaps; do not add gofumpt/duplicate runners/unrequested analyzers. Generated exclusions cannot hide handwritten mappers/imports. Tool approval is not approval for global installs, broad formatting/refactors or `--fix`.
 
 ### Detect and resolve guidance/framework drift
 

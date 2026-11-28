@@ -38,7 +38,7 @@ quota or Manager/Facade/interface for simple CRUD/direct mapping.
 
 Scoped `internal/core/domain/review.go` fragment, extending existing `Candidate`, `Category{ParentID}`, `ReviewSummary` (three counters), `Review{Import,Drafts,Summary}`, and unchanged pure `ValidateCandidate`, `CheckActiveCategory`, `MerchantKey` policies. No imports are needed here.
 
-`Candidate`, `IncludedReview`, `DuplicateMatch` are values/projections. `Category`/`Draft` are entities: use category pointers, pointer-taking `CheckActiveCategory`, and `Review.Drafts` as defined `type Drafts []*Draft`, with nonnil elements.
+`Candidate`, `IncludedReview`, `DuplicateMatch` are values/projections whose collections are still pointer slices. `Category`/`Draft` are entities: use category pointers, pointer-taking `CheckActiveCategory`, and `Review.Drafts` as defined `type Drafts []*Draft`, with nonnil elements.
 
 Snapshot success guarantees all import-wide included rows (not just the page) and one correctly aligned duplicate group per visible draft. Invalidity counts once per row, independently of classification. Matching appends warnings to prior IDs in candidate order with repeats, not fuzzy matching/exclusion.
 
@@ -72,7 +72,7 @@ func (row IncludedReview) Invalid(owner string) bool {
     return CheckActiveCategory(owner, row.Category, row.Parent) != nil || row.Parent.ParentID != ""
 }
 
-type IncludedReviews []IncludedReview
+type IncludedReviews []*IncludedReview
 
 func (rows IncludedReviews) AccumulateSummary(owner string, summary ReviewSummary) ReviewSummary {
     for _, row := range rows {
@@ -88,7 +88,7 @@ func (rows IncludedReviews) AccumulateSummary(owner string, summary ReviewSummar
 }
 
 type DuplicateMatch struct{ ID, Merchant string }
-type DuplicateMatches []DuplicateMatch
+type DuplicateMatches []*DuplicateMatch
 
 func (matches DuplicateMatches) AppendMatchingIDs(ids []string, merchant string) []string {
     key := MerchantKey(merchant)

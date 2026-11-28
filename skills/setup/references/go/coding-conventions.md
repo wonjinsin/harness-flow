@@ -85,7 +85,9 @@ signatures get documented narrow lint exceptions, not redesign.
 
 **Required baseline:** entity inputs, outputs, and entity-valued fields use
 pointers across domain constructors, ports/application, and handwritten adapters.
-Define plural pointer-slice collections:
+Every collection of a handwritten struct type, entity or value alike (domain
+types, commands/queries/results, DTOs, DAO and scan rows), is a named plural
+pointer slice declared beside its element:
 
 ```go
 type Category struct {
@@ -96,8 +98,11 @@ type Category struct {
 type Categories []*Category
 ```
 
-Use domain.Categories, not raw []domain.Category/[]*domain.Category,
-*domain.Categories, pointer-to-interface, or an alias with =. Adapt generic page
+Use domain.Categories, not raw []domain.Category/[]*domain.Category, a value
+slice such as `type Categories []Category`, *domain.Categories,
+pointer-to-interface, or an alias with =. Slices of built-in or named scalar
+types (`[]string`, `[]int64`, `[]MemberID`) and of generated or third-party
+types (`[]ent.Field`) stay as they are. Adapt generic page
 results to retain the named collection, not a hidden second raw slice. An
 authorized cutover migrates every affected field/constructor/mapper/port/caller/test
 without obsolete aliases/shims.
@@ -108,8 +113,9 @@ empty entities. Empty collections are valid; preserve transport-owned nil/empty 
 
 Identity/lifecycle—not package/name—determines entity status. Small immutable
 Money/Quantity/Source/Usage, commands/queries, summaries, and projections may
-remain values with defined value-slice collections. Entity mutation requires
-pointer receivers, not every value calculation.
+remain values as single fields and parameters; their collections still follow
+the pointer-slice rule. Entity mutation requires pointer receivers, not every
+value calculation.
 
 Pointers guarantee neither speed nor immutability. Callers own loaded instances;
 do not share mutable graphs across concurrent requests or leak aggregate state.

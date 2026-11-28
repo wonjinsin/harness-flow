@@ -312,11 +312,13 @@ type UserResponse struct {
     CreatedAt time.Time `json:"created_at"`
 }
 
+type UserResponses []*UserResponse
+
 type UserListResponse struct {
-    Users   []UserResponse `json:"users"`
-    Offset  int            `json:"offset"`
-    Limit   int            `json:"limit"`
-    HasMore bool           `json:"has_more"`
+    Users   UserResponses `json:"users"`
+    Offset  int           `json:"offset"`
+    Limit   int           `json:"limit"`
+    HasMore bool          `json:"has_more"`
 }
 ```
 
@@ -337,14 +339,14 @@ func (r CreateUserRequest) ToCommand() command.CreateUserCommand {
     return command.CreateUserCommand{Name: r.Name, Email: r.Email}
 }
 
-func ToUserResponse(u *domain.User) UserResponse {
-    return UserResponse{
+func ToUserResponse(u *domain.User) *UserResponse {
+    return &UserResponse{
         ID: u.ID, Name: u.Name, Email: u.Email, CreatedAt: u.CreatedAt,
     }
 }
 
 func ToUserListResponse(page inport.UserPage) UserListResponse {
-    users := make([]UserResponse, len(page.Users))
+    users := make(UserResponses, len(page.Users))
     for i, u := range page.Users {
         users[i] = ToUserResponse(u)
     }
@@ -354,7 +356,7 @@ func ToUserListResponse(page inport.UserPage) UserListResponse {
 }
 ```
 
-Success guarantees nonnil users/elements; fix a violating adapter rather than fabricating a zero user. `domain.Users` holds entities, while `[]UserResponse` is a value projection. One pre-sized slice allocation is intentional; no reflection/JSON round-trip or accidental `null` for an empty list.
+Success guarantees nonnil users/elements; fix a violating adapter rather than fabricating a zero user. `domain.Users` holds entities and `UserResponses` holds response projections; both are named pointer slices. The pre-sized slice is intentional; no reflection/JSON round-trip or accidental `null` for an empty list.
 
 Mapping allowlists input/output independently: no client-set ID/time/role, nor accidental exposure of later domain fields, Ent edges, or password hashes.
 

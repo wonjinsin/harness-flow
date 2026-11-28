@@ -32,7 +32,7 @@ These are hypothetical policies: overselling or repeated idempotent release may 
 
 Identity survives attribute changes. Add typed IDs where mixing identities is a real risk, not mechanically for every string. Application- versus database-assigned identity changes create/retry behavior, not HTTP DTO design.
 
-**Required:** entities cross boundaries as pointers; use named plural collections such as `type Reservations []*Reservation`. Small values, IDs, immutable snapshots, and pure projections may use values/value collections. Pointers express identity/mutation ownership, not automatic speed or concurrency safety.
+**Required:** entities cross boundaries as pointers; every handwritten struct collection is a named plural pointer slice such as `type Reservations []*Reservation` ([coding conventions §3](coding-conventions.md#3-entity-pointers-and-named-plural-collections)). Small values, IDs, immutable snapshots, and pure projections may stay values individually. Pointers express identity/mutation ownership, not automatic speed or concurrency safety.
 
 ### Value objects: equality is their value
 
