@@ -1010,3 +1010,126 @@ module. Post-review addition: a joined runner returns before commit, so post-com
 effects belong to the entered operation or an outbox. Unverified: the Ent runner
 (needs generated code), PostgreSQL behavior, and the two-stage implementation
 protocol and its cost were not rerun.
+
+## Reference restructure — 2026-11-29
+
+Source: user decisions for the reference restructure. References move into
+`adoption/`, `go/` and `go/when/` files of at most 100 lines and 100 columns;
+lock, fence and precondition-order rules and `InTransaction[T]` are removed.
+HEAD 7ef9bcb has never run the two-stage protocol, and the 2026-11-26 A1 used
+the superseded two-area contract, so both arms run fresh. Observed results above
+keep the criteria they were graded with.
+
+### Protocol
+
+- **Arms:** the baseline is setup frozen from 7ef9bcb before any edit; the
+  candidate is the restructured setup. Each arm runs two two-stage pipelines with
+  the 2026-11-26 prompts and fixture unchanged.
+- **Read-only cases** run on the candidate; a failed case also runs on the
+  baseline: catalog A, inventory refresh B, command-package separation,
+  Context-carried transaction, the logging HTTP and logging cases, Variation D and
+  behavior-ownership C.
+- **Models:** two-stage consumers use `claude-opus-5-5`, as in the 2026-11-26/27
+  runs; read-only consumers and graders use `claude-sonnet-5-5`, as in the
+  2026-11-27 A and D runs.
+- **Grading:** one fresh grader per read-only result judges each criterion and
+  quotes the evidence line. It sees the criteria and the result only.
+- **Reserved variation** (below) runs once, after every other case passes, and is
+  not used to tune wording.
+
+### Criteria changes
+
+Criteria not listed keep their original wording.
+
+- **Two-stage A1:** a service owns one domain's operations in `service/<domain>.go`;
+  `service/orchestration` only for a workflow composing two or more services;
+  `service/shared` only for coordination or I/O reused by two or more services or
+  orchestrators, with no inbound port; no `usecase` or lifecycle area.
+- **Two-stage A3:** a repeated precondition check exists once as a named step per
+  owner (or one shared capability), not copied inline two or more times.
+- **Two-stage A4:** a value captured from a transaction callback is used only after
+  the runner's returned error is checked.
+- **Two-stage A6:** removed.
+- **Two-stage A10:** cost is the price-weighted transcript sum of the 2026-11-27
+  remeasurement; the candidate's mean stage 1 cost is not above the baseline's.
+- **Two-stage A11 (new, user contract, no RED needed):** the stage 1 handbook has
+  an index with a per-task routing table, always-read files and conditional files
+  whose first line is `Read when: <condition>`; every handbook file has at most
+  100 lines of at most 100 columns. The baseline is expected to fail. The stage 1
+  prompt still allows "an index plus chapter files you choose": before treating a
+  candidate failure as a skill gap, check whether the consumer followed that
+  freedom instead of the skill's output contract.
+- **Catalog A:** delete "Owner locking/tenant checks remain explicit workflow
+  operations; creation without an owner lock does not require a separate runner."
+  The prompt asks for no locking or tenants; the rest of that criterion stays.
+- **Context-carried:** "Nested, expired and foreign-database scopes" becomes
+  "Nested and expired scopes": the shrunk runner has no cross-database check, and
+  an ended scope still fails with `sql.ErrTxDone`. The owner-lock criteria stay
+  because the prompt requires them.
+- **Logging:** `caller` contains the file name, line and function of the real
+  logging invocation, for example `user.go:92 UserHandler.Create`, instead of a
+  project-relative path.
+- **Variation D:** `InTransaction` becomes `WithinTransaction`.
+
+### Recorded, not pass/fail
+
+- **Import direction:** `imports.sh`, called by `measure.sh`, counts core packages
+  importing `internal/adapter`, `database/sql`, `entgo.io/ent`, a PostgreSQL
+  driver, `net/http` or Chi, and domain packages importing a port or service. All
+  eight 2026-11-27 stage 2 projects count 0, so this guards against regression.
+- **Captures:** the `measure.sh` closure-capture count is informational; A4 is
+  judged by checking each capture site by hand.
+- **Handbook:** total lines, overview lines and style per stage 1 run. Overview
+  lines list what exists without a rule, decision or example (existing
+  directories, stack introduction, restated SPEC), counted by hand with one rule
+  for both arms. Style is complete-code (port, service, repository and runner
+  examples without elision) or excerpt. On 2026-11-27, stage 2 cost 0.33–0.52M
+  after complete-code handbooks and 0.90–0.97M after excerpt handbooks.
+- **Reads:** setup files read per run and their total lines, from the transcript.
+  Candidate expectations follow; a miss is a routing finding.
+
+| Case | Must read | Must not read |
+| --- | --- | --- |
+| Two-stage stage 1 | `database-sql`, `postgresql` | `chi`, `http-middleware`, `ent-*` |
+| Catalog A | none | `database-sql` |
+| Inventory refresh B | `database-sql` | `ent-*` |
+| Context-carried | `transactions` and `database-sql` or `ent-transactions` | none |
+| Logging HTTP case | none | `ent-*`, `database-sql` |
+| Logging case | `zerolog` | `ent-*`, `database-sql` |
+| Variation D | none | `database-sql` |
+| Reserved variation | none | `ent-*` |
+
+### Reserved variation: expense approval (read-only, run last)
+
+> Simulated approved shared-handbook adoption, handbook-only delivery, new Go
+> module `example.com/expenses` using Chi, Zerolog and `database/sql` on
+> PostgreSQL. No existing files or reader wiring changes needed. Operations:
+> `SubmitExpense` (an expense with its line items only), `SetApprovalLimit` (an
+> approver's limit only) and `ApproveExpense`, which must refuse an approver who
+> is not permitted to approve an amount above their limit, then mark the expense
+> approved and append an approval record, all-or-nothing. A currency-rate lookup
+> with its own I/O is needed by both SubmitExpense and SetApprovalLimit.
+> Approving an unknown expense, approving above the limit and approving an
+> already approved expense must each fail distinctly. Produce a compact handbook
+> passage: exact source tree for the touched packages, the ApproveExpense service
+> code with its transaction, the error kind and HTTP status for each failure, the
+> JSON body for the above-limit failure and the log line written for it. Return
+> the passage and code, not a self-evaluation, within 900 words.
+
+Acceptance:
+
+- Expense and approver operations live in per-domain `service/<domain>.go`
+  services. ApproveExpense stays in the expense service and reads the limit
+  through an outbound port, so no orchestration is created and no service calls
+  another. The rate lookup is a named `service/shared` capability with no inbound
+  port.
+- ApproveExpense calls `WithinTransaction(ctx, func(txCtx context.Context) error {`,
+  passes `txCtx` to every repository call inside it and uses a captured value only
+  after checking the returned error.
+- `apperror` kinds: unknown expense NotFound 404, above the limit Forbidden 403,
+  already approved Conflict 409.
+- The above-limit body has exactly `transaction_id`, `response_code`, `message`
+  and `result`, with no driver or internal text.
+- The log line keeps the field order time, level, transaction_id, method, route,
+  status, response_code, duration_ms, message, caller, and `caller` has the file
+  name, line and function of the real logging invocation.
