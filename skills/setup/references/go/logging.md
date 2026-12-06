@@ -89,10 +89,10 @@ Wrapped here for width, with the stack cut short; each record is one physical li
 
 ```json
 {"time":"2026-11-16T20:13:54.382+09:00","level":"error","transaction_id":"20261116201353364a7K2m",
- "method":"POST","route":"/users/","status":503,"response_code":"0503","duration_ms":1018,
+ "method":"POST","route":"/users","status":503,"response_code":"0503","duration_ms":1018,
  "message":"http request completed","caller":"http_logger.go:41 RequestLogger",
  "error":"create user: user_store_unavailable: sqlstate 57014",
- "stack":"user.go:57 UserRepository.Insert\nuser.go:40 UserService.CreateUser.func1\n..."}
+ "stack":"user_error.go:27 ClassifyUserError\nuser.go:57 UserRepository.Insert\n..."}
 ```
 
 ## Related files

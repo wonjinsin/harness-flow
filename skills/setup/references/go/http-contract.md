@@ -1,6 +1,6 @@
 # HTTP contract
 
-A new HTTP API defaults to `GET /healthz`, `POST /users/`, `GET /users/` and `GET /users/{id}`,
+A new HTTP API defaults to `GET /healthz`, `POST /users`, `GET /users` and `GET /users/{id}`,
 without implicit redirects or slash normalization. An existing published contract stays until an
 approved migration changes it; setup never renames it or adds a competing envelope.
 
