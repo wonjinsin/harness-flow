@@ -49,10 +49,45 @@ Inside a transaction a failed statement aborts it: PostgreSQL rejects each later
 Return the error so the runner rolls back; never catch a `Conflict` and keep querying in the same
 `txCtx`.
 
+## Connections
+
+`db/client.go` also holds `openPool`, which `Open` uses, so every session runs in UTC and every
+scanned `timestamptz` comes back in UTC, whatever the DSN, `PGTZ` or the server says. It adds
+`database/sql`, `strings`, `time` and pgx's `pgx`, `pgtype` and `stdlib` to the imports:
+
+```go
+func openPool(ctx context.Context, dsn string) (*sql.DB, error) {
+    connConfig, err := pgx.ParseConfig(dsn)
+    if err != nil {
+        return nil, fmt.Errorf("parse database DSN: %T", err) // its text quotes the DSN
+    }
+    for key := range connConfig.RuntimeParams {
+        if strings.EqualFold(key, "timezone") { // a second spelling would race this one
+            delete(connConfig.RuntimeParams, key)
+        }
+    }
+    connConfig.RuntimeParams["timezone"] = "UTC"
+    pool := stdlib.OpenDB(*connConfig, stdlib.OptionAfterConnect(scanInUTC))
+    if err := pool.PingContext(ctx); err != nil {
+        return nil, errors.Join(fmt.Errorf("ping database: %w", SafeCause(ctx, err)), pool.Close())
+    }
+    return pool, nil
+}
+
+func scanInUTC(_ context.Context, conn *pgx.Conn) error {
+    conn.TypeMap().RegisterType(&pgtype.Type{Name: "timestamptz", OID: pgtype.TimestamptzOID,
+        Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC}})
+    return nil
+}
+```
+
+Ent's `Open` wraps the pool ([ent-provider.md](ent-provider.md)) and a `database/sql` `Open` returns
+it. The server's own `timezone` stays UTC as well, for `cmd/migrate` and manual sessions.
+
 ## Integration tests
 
 Tests in `test/integration/` ([testing.md](../testing.md)) read `TEST_DATABASE_DSN` and fail, never
-skip, when it is empty. Each test creates a schema with a random name, connects with it as
+skip, when it is empty. Each test creates a schema with a random name, calls `db.Open` with it as
 `search_path` in the DSN so every pooled connection uses it, applies the reviewed migrations with
 the engine `cmd/migrate` uses, and drops the schema in `t.Cleanup`, so tests share no rows.
 
