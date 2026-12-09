@@ -11,20 +11,20 @@ var location = time.FixedZone("KST", 9*60*60)
 type transactionIDKey struct{}
 type errorKey struct{}
 
-func NewTransactionID(now time.Time) (string, error) {
+func NewTransactionID(now time.Time) string {
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 	stamp := now.In(location).Format("20060102150405.000")
 	id := []byte(stamp[:14] + stamp[15:])
 	var b [1]byte
 	for len(id) < 22 {
 		if _, err := rand.Read(b[:]); err != nil {
-			return "", err
+			panic(err)
 		}
 		if b[0] < 248 { // 248 = 4 * 62 keeps every character equally likely
 			id = append(id, alphabet[b[0]%62])
 		}
 	}
-	return string(id), nil
+	return string(id)
 }
 
 func WithTransactionID(ctx context.Context, id string) context.Context {

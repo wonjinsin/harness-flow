@@ -21,10 +21,9 @@ func TestNewTransactionID(t *testing.T) {
 			now: time.Date(2026, 12, 31, 15, 0, 0, 0, time.UTC)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			id, err := logger.NewTransactionID(tc.now)
-			if err != nil || len(id) != 22 || !strings.HasPrefix(id, tc.prefix) ||
-				strings.Trim(id[17:], alphabet) != "" {
-				t.Fatalf("NewTransactionID() = %q, %v; want %s and 5 letters or digits", id, err, tc.prefix)
+			id := logger.NewTransactionID(tc.now)
+			if len(id) != 22 || !strings.HasPrefix(id, tc.prefix) || strings.Trim(id[17:], alphabet) != "" {
+				t.Fatalf("NewTransactionID() = %q; want %s and 5 letters or digits", id, tc.prefix)
 			}
 		})
 	}

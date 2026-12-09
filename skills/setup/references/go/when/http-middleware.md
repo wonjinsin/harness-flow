@@ -6,8 +6,8 @@ Read when: the HTTP router is Chi and the logger is Zerolog.
 `recovery.go`, registered in that order ([chi.md](chi.md)). `RequestLogger` puts the logger,
 `transaction_id` and an error slot in the context before the handler, so a failure that `fail` or
 `Recoverer` hands over reaches the request's one record ([logging.md](../logging.md)). Imports:
-`fmt`, `net/http`, `time`, Chi, Chi's `middleware` as `chimw`, Zerolog, `apperror`, `httpresponse`
-and `appLog` (`internal/pkg/logger`).
+`errors`, `fmt`, `net/http`, `time`, Chi, Chi's `middleware` as `chimw`, Zerolog, `apperror`,
+`httpresponse` and `appLog` (`internal/pkg/logger`).
 
 ```go
 func RequestLogger(log zerolog.Logger) func(http.Handler) http.Handler {
@@ -15,13 +15,7 @@ func RequestLogger(log zerolog.Logger) func(http.Handler) http.Handler {
         return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
             r = r.WithContext(log.WithContext(r.Context()))
             now := time.Now()
-            id, err := appLog.NewTransactionID(now)
-            if err != nil {
-                log.Error().Err(err).Msg("transaction ID generation failed")
-                body := httpresponse.Body{Message: "Service temporarily unavailable"}
-                httpresponse.Respond(w, r, http.StatusServiceUnavailable, body)
-                return
-            }
+            id := appLog.NewTransactionID(now)
             ctx, slotErr := appLog.WithErrorSlot(appLog.WithTransactionID(r.Context(), id))
             requestLog := log.With().Str("transaction_id", id).Logger()
             r = r.WithContext(requestLog.WithContext(ctx))
@@ -31,8 +25,10 @@ func RequestLogger(log zerolog.Logger) func(http.Handler) http.Handler {
                 if status == 0 && r.Context().Err() == nil {
                     status = http.StatusOK
                 }
+                var appErr *apperror.Error // a panic after headers are sent has no 5xx status
                 event := requestLog.Info()
-                if status >= http.StatusInternalServerError {
+                if status >= http.StatusInternalServerError ||
+                    errors.As(slotErr(), &appErr) && appErr.Kind == apperror.Internal {
                     event = requestLog.Error().Stack()
                 }
                 event.Str("method", r.Method)
@@ -51,7 +47,7 @@ func RequestLogger(log zerolog.Logger) func(http.Handler) http.Handler {
 }
 ```
 
-`Stack()` adds a 5xx error's frames through the marshaler in [zerolog.md](zerolog.md). Chi's wrapper
+`Stack()` adds the error's frames through the marshaler in [zerolog.md](zerolog.md). Chi's wrapper
 keeps the writer's `Flush`, `Hijack`, `ReadFrom` and HTTP/2 `Push`.
 
 ```go

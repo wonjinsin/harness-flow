@@ -1,13 +1,14 @@
 package middleware
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
-	"example.com/architecture-handbook/internal/pkg/httpresponse"
+	"example.com/architecture-handbook/internal/pkg/apperror"
 	appLog "example.com/architecture-handbook/internal/pkg/logger"
 )
 
@@ -16,13 +17,7 @@ func RequestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			r = r.WithContext(appLog.WithLogger(r.Context(), logger))
 			now := time.Now()
-			id, err := appLog.NewTransactionID(now)
-			if err != nil {
-				logger.Error("transaction ID generation failed", "error", err)
-				body := httpresponse.Body{Message: "Service temporarily unavailable"}
-				httpresponse.Respond(w, r, http.StatusServiceUnavailable, body)
-				return
-			}
+			id := appLog.NewTransactionID(now)
 			ctx, slotErr := appLog.WithErrorSlot(appLog.WithTransactionID(r.Context(), id))
 			requestLog := logger.With("transaction_id", id)
 			r = r.WithContext(appLog.WithLogger(ctx, requestLog))
@@ -32,8 +27,10 @@ func RequestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 				if status == 0 && r.Context().Err() == nil {
 					status = http.StatusOK
 				}
+				var appErr *apperror.Error // a panic after headers are sent has no 5xx status
 				level, stack := slog.LevelInfo, ""
-				if status >= http.StatusInternalServerError {
+				if status >= http.StatusInternalServerError ||
+					errors.As(slotErr(), &appErr) && appErr.Kind == apperror.Internal {
 					level, stack = slog.LevelError, appLog.Stack(slotErr())
 				}
 				args := []any{"method", r.Method}

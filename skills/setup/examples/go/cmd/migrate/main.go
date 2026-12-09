@@ -17,11 +17,7 @@ func main() {
 	databasePath := flag.String("database", "users.db", "SQLite database file path")
 	flag.Parse()
 	logger := slog.New(appLog.NewHandler(os.Stdout))
-	id, err := appLog.NewTransactionID(time.Now())
-	if err != nil {
-		logger.Error("transaction ID generation failed", "error", err)
-		os.Exit(1)
-	}
+	id := appLog.NewTransactionID(time.Now())
 	if err := run(*databasePath); err != nil {
 		logger.With("transaction_id", id).Error("migration failed", "error", err)
 		os.Exit(1)

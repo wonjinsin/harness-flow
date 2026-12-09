@@ -1252,3 +1252,22 @@ Disclosures:
   tree has.
 - The secrets hook blocked orchestration commands whose text only mentioned a
   key-like token; none touched key material.
+
+### After approval (2026-12-09)
+
+Two reference changes followed the approved results. No eval case was rerun (user
+decision).
+
+- A panic after headers were sent was logged at `info` without `stack`, since the
+  sent status was not 5xx. The logging middleware now logs `error` with `stack`
+  for a 5xx or an `Internal` error; a canceled request without a panic stays
+  `info`. Tests in the example and in a Zerolog check module failed before the
+  change and passed after it.
+- `NewTransactionID` returns only the ID and panics if the random read fails; the
+  503 admission branch and its sentence are gone (user). From Go 1.24 that read
+  never returns an error, so the branch could not run. The example test, rewritten
+  for the new signature, failed to compile against the old code and then passed;
+  builds and tests pass in both places. The panic path itself is untested, since
+  a failing random read cannot be faked.
+- Left as recorded: the stage 1 routing finding, estimated at about 1% of stage 1
+  cost, below the run-to-run spread.
