@@ -1,6 +1,6 @@
 # 0001. setup reference를 작은 파일 지도로 다시 짠다
 
-- 상태: 제안. candidate eval을 통과하면 같은 커밋에서 승인으로 바꾼다.
+- 상태: 승인(2026-12-09). eval 결과는 [0006](0006-verification.md)이 가리키는 eval 절에 있다.
 - 날짜: 2026-11-29
 - 범위: `skills/setup/SKILL.md`, `skills/setup/references/`,
   `skills/setup/examples/go/`(코드와 README)

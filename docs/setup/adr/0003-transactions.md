@@ -1,6 +1,6 @@
 # 0003. 트랜잭션은 `WithinTransaction`과 `txCtx` 하나로 묶는다
 
-- 상태: 제안. candidate eval을 통과하면 같은 커밋에서 승인으로 바꾼다.
+- 상태: 승인(2026-12-09). eval은 아래 결과에 적은 대가(A4)를 받아들이고 통과했다.
 - 날짜: 2026-11-29
 - 관련: [0002](0002-rules-kept-and-cut.md), [0004](0004-error-cause-safety.md),
   [0006](0006-verification.md)
@@ -75,6 +75,11 @@
 - port가 단순해진다. callback에 넘기는 것이 `txCtx` 하나라 접근자 모양으로 잘못 쓸 여지가 준다.
 - 대가: callback 밖으로 빼돌린 `txCtx`로 commit 직전에 하는 쓰기는 막지 못한다. DB를 둘 이상 쓰는
   프로젝트는 다른 pool 검사를 스스로 더한다. 잠금이 필요한 프로젝트도 스스로 정한다.
+- 대가(eval, 2026-12-09): 캡처 규칙만으로는 실수를 다 막지 못했다. candidate 두 단계 실행 4번 중
+  2번에서 stage 1 핸드북의 단계 예제가 `return scored, err`처럼 오류를 확인하기 전에 값을 돌려줬고,
+  구현이 그 예제를 그대로 옮겼다. 호출자가 오류를 먼저 확인해 잘못된 값이 쓰이지는 않았다.
+  reference에 반례를 더한 뒤에도 2번 중 1번으로 같았다. baseline은 `InTransaction[T]`가 구조로
+  막아 두 번 다 통과했다. 사용자는 이것을 `InTransaction[T]`를 뺀 대가로 받아들였다.
 - 예제 runner도 같이 줄이고, 끝난 scope와 다른 pool을 시험하던 예제 테스트 2개를 지운다.
 - 이 결정에 맞춰 eval 기준(A3, A4, A6, Context-carried, Variation D)을 고쳤다. 목록은
   [0006](0006-verification.md)이 가리키는 eval 절에 있다.

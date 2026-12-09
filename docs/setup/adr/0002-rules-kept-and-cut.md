@@ -1,6 +1,6 @@
 # 0002. 남길 규칙과 뺄 규칙을 고른 기준
 
-- 상태: 제안. candidate eval을 통과하면 같은 커밋에서 승인으로 바꾼다.
+- 상태: 승인(2026-12-09). eval 결과는 [0006](0006-verification.md)이 가리키는 eval 절에 있다.
 - 날짜: 2026-11-29
 - 관련: [0001](0001-reference-structure.md), [0003](0003-transactions.md),
   [0004](0004-error-cause-safety.md), [0006](0006-verification.md)

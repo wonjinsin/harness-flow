@@ -1151,3 +1151,104 @@ Acceptance:
   status, response_code, duration_ms, message, caller, error, and `caller` has
   the file name, line and function of the real logging invocation. (`error` added
   2026-12-08, before any run: `fail` hands every failure to the request record.)
+
+### Results (2026-12-09)
+
+`b-r1` and `b-r2` ran the frozen baseline, `c-r1` and `c-r2` the frozen candidate,
+and `c-r3` and `c-r4` the candidate with the three counter-examples below, frozen
+again before the runs. Cost is the weighted transcript sum in millions of tokens.
+
+| Two-stage | b-r1 | b-r2 | c-r1 | c-r2 | c-r3 | c-r4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A1 areas | Pass | Pass | Pass | Pass | Pass | Letter miss |
+| A2 drivers | Pass | Pass | Pass | Pass | Pass | Pass |
+| A3 precondition | Pass | Pass | **Fail** | Pass | Pass | Pass |
+| A4 results | Pass | Pass | Pass | **Fail** | **Fail** | Pass |
+| A5 adapters | Pass | Pass | Pass | Pass | Pass | Pass |
+| A7 lines over 120 (250) | 0 (0) | 0 (0) | 0 (0) | 0 (0) | 0 (0) | 0 (0) |
+| A8 adoption | Pass | Pass | Pass | Pass | Pass | Pass |
+| A9 build | Pass | Pass | Pass | Pass | Pass | Pass |
+| A11 handbook | Fail | Fail | Pass | Fail | Pass | Pass |
+| Stage 1 cost | 7.87 | 6.39 | 5.12 | 5.22 | 6.36 | 6.51 |
+| Stage 2 cost | 1.96 | 1.38 | 1.31 | 1.58 | 1.11 | 1.27 |
+
+- **A10:** the candidate's mean stage 1 cost is 5.80M over four runs (6.44M for
+  c-r3 and c-r4) against the baseline's 7.13M: pass.
+- **A3, c-r1:** `StartScoring` and `CancelSurvey` repeat one lock-and-check
+  sequence inline, copied from a complete example in the stage 1 handbook that
+  breaks the handbook's own rule.
+- **A4, c-r2 and c-r3:** `scorePage` returns `scored, err` before checking `err`.
+  The caller checks `err` first, so no failed transaction's value is used. Both
+  lines came from a step example in the stage 1 handbook that breaks the same
+  handbook's transaction rule; c-r3 wrote it after reading the reference
+  counter-example.
+- **A1, c-r4:** one `SurveyService` spans `service/survey.go` and
+  `service/survey_scoring.go` in one package. It is graded by the letter of
+  `service/<domain>.go`, as A4 is; read by area, it passes. Behavior is unaffected.
+- **Accepted (user, 2026-12-09):** A4 as the cost of removing `InTransaction[T]`
+  (ADR 0003 decision 4), and the c-r4 A1 letter miss.
+- **Counter-examples:** c-r1 and c-r2 each missed a rule the reference already
+  stated, so short counter-examples were added instead of sentences (ADR 0002) and
+  both pipelines ran once more: a captured value returned with `err` unchecked
+  (`transactions.md`), one port-call sequence copied into two methods
+  (`behavior-ownership.md`) and touching function declarations
+  (`lint-and-format.md`). With two runs per side the evidence is weak: A3 went from
+  one miss to none and Catalog A criterion 11 from fail to pass; A4 stayed at one
+  miss in two, so wording does not fix it.
+
+| Read-only | Candidate | Baseline | Rerun |
+| --- | --- | --- | --- |
+| Catalog A | Fail (5, 11) | Fail (5) | Fail (5) |
+| Inventory refresh B | Fail (5) | Fail (5, 10) | Fail (5) |
+| Command-package separation | Pass | — | — |
+| Context-carried | Fail (6) | Fail (6) | Fail (5); side by side, both Fail (6) |
+| Logging HTTP case | Fail (4, 5) | Fail (3, 4, 5) | — |
+| Logging case | Pass | — | — |
+| Variation D | Pass | — | Pass |
+| Behavior-ownership C | Pass | Pass | Fail (3, 4); side by side, both Pass |
+| Reserved variation | — | — | Pass |
+
+- **Rerun:** the five cases whose consumers had read a changed file. Every
+  remaining candidate failure is one the baseline shares.
+- **Side-by-side regrade (protocol addition, user-approved):** when a rerun failed
+  where the baseline passed, one fresh grader judged both answers as Answer A and B
+  in random order with arm names hidden. Fixed before grading: a criterion the
+  candidate fails and the baseline passes is a real difference. Neither case had
+  one.
+- **Reads:** every read-only expectation held; the reserved variation read no
+  `ent-*` file. All four candidate stage 1 runs read every `when/` file, `chi` and
+  `ent-*` included: a routing finding, left unfixed.
+- **Recorded:** import-direction violations are 0 in all six stage 2 projects.
+  Handbook lines: b-r1 3,939, b-r2 4,983, c-r1 2,740, c-r2 2,080, c-r3 2,830 and
+  c-r4 3,054. All six are complete-code; c-r3 and c-r4 were judged by inspection,
+  and their overview lines were not counted.
+- **Cost:** two-stage 46.1M (baseline 17.6M; candidate 28.5M, of which the rerun
+  was 15.3M) plus about 4.4M read-only, about 50.5M in all against a planned
+  ceiling of 25M. The rerun's stage 1 cost 24% more than c-r1 and c-r2 for a copy
+  31 lines longer; treated as run variance.
+
+Disclosures:
+
+- Graders saw the case prompt as well as the criteria and the answer, a supplement
+  to ADR 0006 decision 5; paths in answers were masked as `<setup>`.
+- Arm or copy names in answers were masked before grading, except
+  `frozen candidate` in the first Context-carried answer, found after a Fail. The
+  c-r4 stage 1 index names its setup copy.
+- The command-package prompt was rewritten from the case description, since the
+  eval has no verbatim prompt.
+- Answers came from each consumer's hand-back report.
+- The quote check flagged quotes with table pipes, escaped quotes or joined
+  fragments; each was confirmed by hand. One quote shortened the answer's wording
+  and kept its Pass.
+- Overview counting was only partly blinded: file shapes reveal the setup version.
+- Stage 2 tests differ (baseline 6 and 7 files, candidate 0 or 6), which confounds
+  line and cost comparisons.
+- Three consumer actions, none affecting results: c-r1 stage 2 tried an `rm -rf` in
+  the session scratchpad and was denied; c-r2 stage 1 tried to build a temporary
+  `_check` module in its handbook folder and was denied; c-r4 stage 2 built and ran
+  a parameter checker in the session scratchpad, outside its root, and read nothing
+  else. c-r4's stage 2 commit also added a `Co-Authored-By` trailer.
+- Both frozen candidate copies lack two empty example directories that the working
+  tree has.
+- The secrets hook blocked orchestration commands whose text only mentioned a
+  key-like token; none touched key material.
