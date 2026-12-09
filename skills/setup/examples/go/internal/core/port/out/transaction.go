@@ -2,9 +2,8 @@ package outport
 
 import "context"
 
-// Transactor executes operations in the application's shared consistency boundary.
-// Errors, panics, and cancellation roll back the transaction; commit errors are
-// returned to the caller. Panics are rethrown after rollback.
+// Transactor commits only when fn returns nil and returns any commit error. An error from fn,
+// a panic or a canceled ctx attempts rollback.
 type Transactor interface {
-	WithinTransaction(context.Context, func(txCtx context.Context) error) error
+	WithinTransaction(ctx context.Context, fn func(txCtx context.Context) error) error
 }

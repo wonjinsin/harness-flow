@@ -122,11 +122,11 @@ docs/harness-flow/plans/YYYY-MM-DD-<feature>.md   # writing-plans output
 
 Invoke **`harness-flow:setup`** when a project needs a detailed architecture and
 coding handbook. It is a standalone adoption workflow, not a new mandatory step
-in the skill chain. See the [setup skill](skills/setup/SKILL.md) and
-[shared reference index](skills/setup/references/index.md).
+in the skill chain. See the [setup skill](skills/setup/SKILL.md), whose file list names every shared
+reference file.
 
 The setup entry is a workflow and retrieval guide: adoption owns delivery and
-refresh rules, the reference index selects chapters, and the technical chapters
+refresh rules, its file list selects the reference files, and the technical chapters
 own the detailed contracts and examples. Read those chapters when directed;
 the shorter entry does not replace the substantive handbook.
 Technical chapters consolidate repeated rules by owner, and testing guidance
@@ -149,7 +149,9 @@ and reused I/O lives in named services such as `shared.AccountingService`.
 Shared services receive dependencies once at construction, not on each operation.
 Peer service calls remain forbidden; pure business rules remain in domain.
 
-The [Go coding conventions](skills/setup/references/go/coding-conventions.md)
+The Go coding rules ([types](skills/setup/references/go/types.md),
+[naming and signatures](skills/setup/references/go/naming-and-signatures.md) and
+[lint and format](skills/setup/references/go/lint-and-format.md))
 define entity pointers and named plural pointer collections, value semantics for
 small values, Command/Query inputs at five total boundary parameters including
 context, explicit provider/repository/transaction dependency roles, Google-based Go naming and
@@ -161,12 +163,11 @@ automatically enforce every architectural, type or spacing rule.
 Atomic operations use `WithinTransaction(ctx, func(txCtx context.Context) error)`
 and call existing injected repositories/providers with `txCtx`. Persistence binds
 those calls to one transaction without mutating shared adapters or passing a
-repository bundle. Owner/tenant checks and lock ordering remain workflow policy,
-not reasons for per-operation UoW runners. Correct commit/rollback and context
-lifetime handling remain required; independent atomic statements need no wrapper.
+repository bundle. Correct commit/rollback and context lifetime handling remain
+required; independent atomic statements need no wrapper.
 
-The handbook includes detailed layer examples, domain/aggregate modeling,
-transactions and concurrency, idempotency and events, security and operations,
+The handbook includes one complete example per pattern, domain/aggregate modeling,
+transactions, the HTTP and error contracts, structured logging, naming and lint,
 and behavioral verification. Each topic distinguishes baseline rules from
 conditional mechanisms and unresolved project decisions. It does not prescribe
 brokers, caches, microservices, or full DDD to every CRUD application.
@@ -182,8 +183,8 @@ goal, and moving business policy into DTOs/DAOs is not a correction.
 The default HTTP contract uses `transaction_id`, string `response_code`, `message`
 and always-present `result`. The same execution ID connects responses and flat,
 single-line JSON logs; the logger captures the real callsite automatically, while
-callers supply safe additional fields. See the [wire contract](skills/setup/references/go/architecture.md#4-exact-responsibility-and-file-decisions)
-and [identity/logging rules](skills/setup/references/go/security-and-operations.md#6-logging-traces-metrics-and-audit-have-different-jobs).
+callers supply safe additional fields. See the [wire contract](skills/setup/references/go/http-contract.md)
+and [identity/logging rules](skills/setup/references/go/logging.md).
 Refreshing this skill does not migrate an existing application's published API.
 
 Setup inspects the target stack and existing conventions, then asks the user how

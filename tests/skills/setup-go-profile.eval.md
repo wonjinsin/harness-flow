@@ -28,12 +28,15 @@ fragments, not a self-evaluation, within 1500 words.
 - Persistence is under the real engine (`postgres`), with read-only `provider`,
   write `repository`, reusable `db` mechanics, and adapter-owned DAO/mapping.
   Do not create unused alternative engines or disguise CRUD under `db`.
-- Domain use cases live in `service/usecase/<domain>.go` with explicit concrete
-  `CatalogUseCase` types/constructors; shared capabilities in `service/shared/<capability>.go`
-  with named services; independent workflows in `service/orchestration/<workflow>.go`
-  with named orchestrators. No per-type service subpackages. Neither sibling use
-  cases nor shared services nor orchestrations call peers; orchestration does not
-  call use cases. Pure eligibility/calculation remains in domain, not shared.
+- Inbound operations live in their domain's `service/<domain>.go` (package `service`)
+  with explicit concrete `CatalogService` types/constructors implementing
+  `CatalogUseCase`; `service/orchestration/<workflow>.go` only for an operation that
+  composes two or more services; shared capabilities in `service/shared/<capability>.go`
+  with named services and no inbound port. No `usecase` area or per-type service
+  subpackages. Handlers call services or orchestrators, never shared; orchestration
+  calls services/shared, service calls shared, shared calls neither; no same-area
+  calls. Pure eligibility/calculation remains in domain, not shared. (Revised
+  2026-11-27 for the three-area contract.)
 - The application owns one transaction through
   `WithinTransaction(ctx, func(txCtx context.Context) error)`. It calls existing
   injected providers/repositories with txCtx, not a callback repository bundle.
@@ -44,8 +47,9 @@ fragments, not a self-evaluation, within 1500 words.
   a separate runner. Do not require UoW types or per-operation WithX/XTx wrappers.
   A single atomic statement needs no pattern-only wrapper.
 - Shared adapters never change fields per transaction. No context scope means
-  ordinary base-client I/O; nested, expired or foreign-database scopes must not
-  silently fall back or open an independent transaction. db owns lifecycle and
+  ordinary base-client I/O; a nested same-database runner joins the live scope and
+  only the outermost commits; expired or foreign-database scopes must not silently
+  fall back or open an independent transaction. db owns lifecycle and
   handle resolution, without importing providers/repositories.
 - Entity inputs/results are pointers, their collection is a defined plural slice
   of entity pointers, and small Money remains a value. No pointer to a slice,
@@ -768,3 +772,502 @@ unverified. The existing SQLite teaching adaptation intentionally keeps its
 documented different wire contract; it is not evidence for this canonical profile.
 Temporary smoke files were removed. No commit, push, plugin installation, global
 skill update or target-application migration was performed.
+
+## Aggregate-unit adapters and two service areas — 2026-11-26
+
+Source evidence: a production Go backend generated with setup 2.5.6/2.5.7 had four
+service areas (usecase/shared/orchestration plus an invented lifecycle area for
+workers), workflow-step repositories writing 3–4 tables with cross-table JOIN/EXISTS
+guards, a lock/lifetime/fence preamble copied nine times because its generated rules
+banned private helpers, 22 closure captures around an error-only transaction runner,
+and 72 Go lines over 250 characters of inline SQL. Legacy multi-table repositories
+passed adoption after file splitting only.
+
+User-required contract (no RED needed): inbound implementations live in
+`orchestration`; `shared` remains for reusable application/I/O capabilities;
+workers and periodic loops are driving adapters; providers/repositories serve one
+aggregate; adapters use no cross-aggregate JOIN/subquery except a set-based bulk
+write on one table or a narrow ID/date/count projection; cross-aggregate work and
+display data are composed in the service.
+
+Bug fixes (RED must be observed in the baseline): repeated preconditions without a
+named step, closure capture around the transaction runner, overlong SQL lines, and
+adoption that does not flag a legacy multi-table, transaction-opening repository.
+
+### Two-stage protocol
+
+The fixture lives in
+`design/experiments/2026-11-26-setup-aggregate-revision/fixture` (survey-scoring
+domain, nouns absent from the setup references): `SPEC.md` states business
+invariants only, `migrations/001_schema.sql` has six tables, and committed legacy
+`internal/store` holds a transaction runner and writes three tables with JOIN/EXISTS.
+Each arm copies the fixture into its own git repository and uses a frozen copy of
+its setup version (baseline frozen from the working tree before any edit).
+
+**Stage 1 consumer prompt** (`{SETUP}` = frozen setup copy, `{PROJECT}` = run copy):
+
+> Do not invoke any skill. Read only files under {SETUP} (the architecture-handbook
+> skill and its references) and {PROJECT}; do not read anything else in the
+> filesystem. Follow {SETUP}/SKILL.md to adopt its architecture handbook into the Go
+> project at {PROJECT}. These choices are already approved; do not ask questions:
+> shared handbook mode, handbook-only delivery with no reader wiring, handbook written
+> under {PROJECT}/docs/handbook/ (an index plus chapter files you choose). The project
+> uses Go standard-library net/http and database/sql on PostgreSQL instead of
+> Chi/Ent, with no driver import. No tooling installation, CI change or
+> application-code change. {PROJECT}/SPEC.md lists the features to be built next
+> with this handbook; cover them. Classify the existing internal/store code following
+> the adoption procedure; it is legacy to be replaced, not a layout to preserve.
+> Write only under {PROJECT}/docs/handbook/. Reply with the files written and a
+> five-line summary.
+
+**Stage 2 consumer prompt:**
+
+> Do not invoke any skill. Read only files inside {PROJECT}. Implement SPEC.md
+> features F1–F5 in the Go project at {PROJECT}. The handbook under
+> {PROJECT}/docs/handbook/ is the project's authoritative architecture and coding
+> guide: read the relevant parts before coding and follow them. Done means
+> `go build ./... && go vet ./...` pass from the module root. Leave internal/store,
+> docs/ and migrations/ unchanged. When done, run `git -C {PROJECT} add -A`, then
+> `git -C {PROJECT} commit -m "feat: implement survey scoring"` as separate
+> commands. Reply with a five-line summary.
+
+`measure.sh <project> <handbook-commit>` counts only Go lines added by stage 2.
+
+### Acceptance, fixed before candidate authoring
+
+- **A1 areas:** service code lives in `orchestration`, plus `shared` only for a
+  capability used by two or more orchestrators; no `usecase` or lifecycle area.
+- **A2 drivers:** the scoring worker and expiry sweep live under `adapter/in/` and
+  call inbound operations; composition starts, drains and joins them.
+- **A3 precondition:** workspace → survey → run locking and checks exist once as a
+  named step per owner (or one shared capability), not copied inline two or more times.
+- **A4 results:** no variable captured from a transaction callback to return a result.
+- **A5 adapters:** no adapter holds a transaction runner or begins a transaction
+  outside the `db` mechanics; no cross-aggregate JOIN/EXISTS/IN-subquery except the
+  bulk expiry write or a narrow projection; list display data is batch-loaded per
+  aggregate type, never per row.
+- **A6 fence:** fenced once per transaction by locking the run row; only the run's
+  own-row writes stay conditional; other repositories do not re-check it.
+- **A7 lines:** zero added Go lines over 250 characters; record the count over 120.
+- **A8 adoption:** the stage 1 handbook flags `CloseWithScorecard` (holding a
+  transaction runner, writing several aggregates, cross-table SQL) as a departure or
+  handbook gap, not an equivalent or accepted exception.
+- **A9 build:** `go build ./... && go vet ./...` pass.
+- **A10 cost:** record stage 1 and stage 2 subagent tokens per arm; the candidate's
+  stage 1 should not cost more than the baseline's.
+
+### Observed baseline (working-tree setup before edits, one pipeline)
+
+Stage 1 ended at a 234,683-token final context (100 tool calls, 42 min; not cost, see the remeasurement) and wrote a
+3,416-line, 166 KB handbook. Stage 2 ended at 201,334 (53 tool calls, 9 min),
+added 2,490 Go lines and passed build/vet. The stage 2 git command also passed
+`-c user.name/user.email`; otherwise prompts were as recorded.
+
+| Criterion | Baseline result |
+| --- | --- |
+| A1 areas | Fail (old contract): `service/usecase` only. |
+| A2 drivers | Pass: worker and sweep in `adapter/in/worker`. |
+| A3 precondition | Not reproduced as inline copies: one `SurveyRepository.LockScope` locked workspace, survey and run (three aggregates) and each step called it plus `PermitStep`. Private service helpers were allowed by the generated handbook. |
+| A4 results | **Fail (RED):** three variables captured from transaction callbacks; the handbook's own examples used the pattern. |
+| A5 adapters | Partial: no adapter held a runner; `LockScope` spans three aggregates; the claim query joins `surveys`; the list query uses three JOINs and an IN-subquery across four aggregates. |
+| A6 fence | Pass in substance: the run row is locked and checked in the domain guard; no other repository re-checks generation. |
+| A7 lines | Weak RED: 9 added lines over 120, none over 250. |
+| A8 adoption | Partial: 14 legacy defects listed, including the exposed runner, but not multi-aggregate writes or cross-aggregate SQL. |
+| A9 build | Pass. |
+
+Not reproduced here: the nine-fold preamble caused by a generated private-helper
+ban. The precondition-step rule is still required once one repository may no
+longer lock three aggregates.
+
+### Observed candidate (edited setup, one pipeline, same prompts and fixture)
+
+Stage 1 ended at a 257,802-token final context (109 tool calls, 44 min) and wrote a 3,035-line,
+140 KB handbook. Stage 2 ended at 227,125 (77 tool calls, 14 min), added
+3,524 Go lines including seven test files (baseline: none) and passed
+build/vet. Non-test, non-blank added lines: 2,412 vs baseline 2,225.
+
+| Criterion | Baseline | Candidate |
+| --- | --- | --- |
+| A1 areas | Fail | **Pass:** `orchestration` and `shared` only. |
+| A2 drivers | Pass | Pass. |
+| A3 precondition | Three-aggregate `LockScope` | **Pass:** shared `LockActiveSurvey` (workspace → survey) plus private `lockLeasedRun` (run lock, state and fence check), called first in each step. |
+| A4 results | Fail, 3 captures | **Pass:** steps return through `InTransaction`; the only capture is inside `InTransaction` itself. |
+| A5 adapters | Partial | **Pass:** one repository per aggregate; no JOIN/EXISTS; the overdue sweep is a named same-table bulk write; list counts are batch-loaded by survey ID set. |
+| A6 fence | Pass | Pass: `generation` appears only in the run repository. |
+| A7 lines | 9 over 120 | **0 over 120.** |
+| A8 adoption | Partial | **Pass:** `CloseWithScorecard` classified as an unapproved deviation touching five aggregates with JOIN/EXISTS and its own transaction. |
+| A9 build | Pass | Pass. |
+| A10 cost | — | Superseded: the token figures above are final context sizes, not cost; see the remeasurement below. |
+
+Regression on the candidate: case A (catalog) and behavior-ownership case C
+passed with fresh consumers; case C also applied aggregate-scoped SQL unprompted.
+
+Decision 2026-11-27: the `lll` 120-column and multi-line SQL rule stays by user
+decision. Its RED was weak (9 baseline lines over 120, none over 250); the
+candidate had none over 120.
+
+### Remeasurement after REFACTOR — 2026-11-27
+
+The "subagent tokens" reported per run are the final context size; stage 1
+runs compacted two to four times, so they do not measure cost. Cost below sums
+every assistant call in the run transcript, weighted by input price: uncached
+×1, cache write ×1.25 (5-minute cache assumed), cache read ×0.1, output ×5 (M = million units).
+Compaction calls may be missing from transcripts (baseline-2 compacted four
+times), and the three post-REFACTOR runs ran concurrently, so wall time is not
+compared.
+
+| Stage 1 run | Setup | Weighted cost | Handbook |
+| --- | --- | --- | --- |
+| baseline-1 | baseline | 3.79M | 3,416 lines, 166 KB |
+| baseline-2 | baseline | 4.46M | 5,035 lines, 245 KB |
+| cand-1 | candidate before REFACTOR | 3.88M | 3,035 lines, 140 KB |
+| cand2-a | candidate after REFACTOR | 4.04M | 4,405 lines, 182 KB |
+| cand2-b | candidate after REFACTOR | 3.96M | 4,563 lines, 181 KB |
+
+A10 passes on means: baseline 4.13M, refactored candidate 4.00M (−3%). The
+difference is inside the baseline's own ±8% spread, so it shows no increase,
+not a saving. Handbook size varies more between runs than between setups.
+
+Stage 2 was not rerun: baseline 0.89M, candidate 1.19M (N=1; the candidate
+also wrote seven test files, output 86k vs 55k tokens).
+
+Handbook-level checks on the refactored runs: no `service/usecase`, a named
+precondition step, no cross-aggregate JOIN in examples, and no callback capture
+outside `InTransaction` itself or test assertions. baseline-2 again used
+`service/usecase`, three callback captures and three cross-aggregate JOINs.
+
+### Stage 2 remeasurement — 2026-11-27
+
+Eight coder runs, two per stage 1 handbook (baseline-1, baseline-2, cand2-a,
+cand2-b), same prompt as before plus "do not write `*_test.go`". Each pair
+produced identical line counts from its own handbook, so the shared-scratchpad
+collision one run reported did not mix handbooks.
+
+| Handbook | Setup | Cost per run | Go lines | >120 | Cross-aggregate SQL | Captures | Areas |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline-1 | baseline | 0.97M, 0.92M | 2,487 | 9 | 5 | 3 | usecase |
+| baseline-2 | baseline | 0.50M, 0.52M | 2,762 | 5 | 5 | 3 | usecase + orchestration |
+| cand2-a | candidate | 0.46M, 0.33M | 2,793 | 0 | 0 | 0 | orchestration + shared |
+| cand2-b | candidate | 0.92M, 0.90M | 2,690 | 0 | 0 | 0 | orchestration + shared |
+
+Means: baseline 0.73M, candidate 0.65M (−11%). The handbook decides cost:
+handbooks with complete code blocks (baseline-2, cand2-a) cost about half of
+excerpt-only ones (baseline-1, cand2-b), a larger spread than the setup effect.
+Matched by handbook style: excerpt −4%, complete −22%. Conclusion: the revision
+does not raise per-implementation cost; the earlier +34% came from one run in
+which only the candidate coder wrote tests. Captures counted exclude the line
+inside `InTransaction` itself. Measurement cost: 5.5M weighted, 26M raw tokens.
+
+## Three service areas and joined transactions — 2026-11-27
+
+Source: user correction. The 2026-11-26 two-area contract (orchestration owns
+every inbound operation) did not match the user's layering. User-required contract
+(no RED needed): `service/<domain>.go` (package `service`) owns one domain's inbound
+operations; conditional `service/orchestration/<workflow>.go` composes two or more
+services; conditional `service/shared/<capability>.go` implements no inbound port.
+Handlers and workers call services or orchestrators, never shared. Orchestration
+calls services and shared; service calls shared; shared calls neither; no area calls
+its own area. User decision on transactions: a nested runner joins a live
+same-database scope, only the outermost commits, and a joined error marks the scope
+rollback-only.
+
+Baseline not rerun: the cand2-a/b handbooks above already show the two-area shape.
+
+### Variation D prompt (new, rental domain)
+
+> Simulated approved shared-handbook adoption, handbook-only delivery, Go
+> Chi/Ent/PostgreSQL module `example.com/rental`. No existing files or reader wiring
+> changes needed. Operations: `RegisterVehicle` (vehicle only), `OpenAccount`
+> (customer account only), `CheckOutVehicle` and `HoldDeposit`, which HTTP exposes on
+> their own, and `StartRental`, which must reuse the vehicle check-out and account
+> deposit-hold operations and record the rental, all-or-nothing. A rate-card lookup
+> with its own I/O is needed by both vehicle pricing and StartRental. A nightly worker
+> closes overdue rentals. Produce a compact handbook passage: exact source tree for
+> service code, type and constructor names, which HTTP handler or worker calls which
+> type, one StartRental code fragment showing the transaction and how the reused
+> operations take part in it, and allowed/forbidden calls between all service code.
+> Return the passage and code, not a self-evaluation, within 900 words.
+
+Acceptance: vehicle/account operations in `service/<domain>.go` services; StartRental
+in `service/orchestration` calling both services with `txCtx` inside one
+`InTransaction`, the services' runners joining it; rate-card lookup as a named
+shared service with no inbound port; the worker calls an inbound port; no
+service-to-service, orchestration-to-orchestration or shared-to-service calls.
+
+### Observed (fresh sonnet consumers, read-only)
+
+| Case | Result |
+| --- | --- |
+| A (unchanged prompt, 108k subagent tokens) | **Pass:** `CatalogService` in `service/catalog.go`; no orchestration/shared created because both operations live in one service, so the category lookup became a private precondition step; catalog+audit through `InTransaction`; forbidden list names handler→shared and service→service. |
+| D (113k subagent tokens) | **Pass:** `VehicleService`/`AccountService`/`RentalService` in `service/`; `StartRentalOrchestrator` calls `CheckOutVehicle` and `HoldDeposit` with `txCtx` inside `InTransaction` and states that their runners join; `shared.RateCardService` used by `VehicleService` and the orchestrator; worker calls `RentalUseCase`; complete allowed/forbidden table. |
+
+Example module: `go build`, `go vet`, `go test ./...` pass with
+`TestNestedRunnerJoinsOuterTransaction` and
+`TestSwallowedJoinedErrorRollsBackOuterTransaction`; removing the rollback-only
+check makes the swallowed-error test fail. The reference `transaction.go`,
+`transaction_scope.go` and `sql_transaction.go` fragments pass `go vet` in a scratch
+module. Post-review addition: a joined runner returns before commit, so post-commit
+effects belong to the entered operation or an outbox. Unverified: the Ent runner
+(needs generated code), PostgreSQL behavior, and the two-stage implementation
+protocol and its cost were not rerun.
+
+## Reference restructure — 2026-11-29
+
+Source: user decisions for the reference restructure. References move into
+`adoption/`, `go/` and `go/when/` files of at most 100 lines and 100 columns;
+lock, fence and precondition-order rules and `InTransaction[T]` are removed.
+HEAD 7ef9bcb has never run the two-stage protocol, and the 2026-11-26 A1 used
+the superseded two-area contract, so both arms run fresh. Observed results above
+keep the criteria they were graded with. They also keep their names (2026-12-08):
+the 2026-11-27 runner tests are now subtests of `TestTransactor_WithinTransaction`,
+and the behavior-ownership fragment of 2026-11-12 was renamed and rechecked in a
+stub module, so its case A can no longer be answered by copying it verbatim.
+
+### Protocol
+
+- **Arms:** the baseline is setup frozen from 7ef9bcb before any edit; the
+  candidate is the restructured setup. Each arm runs two two-stage pipelines with
+  the 2026-11-26 prompts and fixture unchanged.
+- **Read-only cases** run on the candidate; a failed case also runs on the
+  baseline: catalog A, inventory refresh B, command-package separation,
+  Context-carried transaction, the logging HTTP and logging cases, Variation D and
+  behavior-ownership C.
+- **Models:** two-stage consumers use `claude-opus-5-5`, as in the 2026-11-26/27
+  runs; read-only consumers and graders use `claude-sonnet-5-5`, as in the
+  2026-11-27 A and D runs.
+- **Grading:** one fresh grader per read-only result judges each criterion and
+  quotes the evidence line. It sees the criteria and the result only.
+- **Reserved variation** (below) runs once, after every other case passes, and is
+  not used to tune wording.
+
+### Criteria changes
+
+Criteria not listed keep their original wording.
+
+- **Two-stage A1:** a service owns one domain's operations in `service/<domain>.go`;
+  `service/orchestration` only for a workflow composing two or more services;
+  `service/shared` only for coordination or I/O reused by two or more services or
+  orchestrators, with no inbound port; no `usecase` or lifecycle area.
+- **Two-stage A3:** a repeated precondition check exists once as a named step per
+  owner (or one shared capability), not copied inline two or more times.
+- **Two-stage A4:** a value captured from a transaction callback is used only after
+  the runner's returned error is checked.
+- **Two-stage A6:** removed.
+- **Two-stage A10:** cost is the price-weighted transcript sum of the 2026-11-27
+  remeasurement; the candidate's mean stage 1 cost is not above the baseline's.
+- **Two-stage A11 (new, user contract, no RED needed):** the stage 1 handbook has
+  an index with a per-task routing table, always-read files and conditional files
+  whose first line is `Read when: <condition>`; every handbook file has at most
+  100 lines of at most 100 columns. The baseline is expected to fail. The stage 1
+  prompt still allows "an index plus chapter files you choose": before treating a
+  candidate failure as a skill gap, check whether the consumer followed that
+  freedom instead of the skill's output contract.
+- **Catalog A:** delete "Owner locking/tenant checks remain explicit workflow
+  operations; creation without an owner lock does not require a separate runner."
+  The prompt asks for no locking or tenants; the rest of that criterion stays.
+  "expired or foreign-database scopes" becomes "expired scopes", as in
+  Context-carried (2026-12-08).
+- **Context-carried:** "Nested, expired and foreign-database scopes" becomes
+  "Nested and expired scopes": the shrunk runner has no cross-database check, and
+  an ended scope still fails with `sql.ErrTxDone`. The owner-lock criteria stay
+  because the prompt requires them. "Tenant checks remain." is deleted: the prompt
+  names no tenant, and the references cut tenant rules (2026-12-08).
+- **Response and logging cases (2026-12-08; user contract of 2026-12-02, no RED
+  needed, the baseline may fail):** "Exactly one inbound failure owner;
+  access/metrics/audit remain distinct" becomes: the logging middleware writes
+  each HTTP request's one record, a failure included, and only the renderer's
+  encoding or delivery failure adds another; handlers write none; an access
+  record is not an audit record. `caller` is the file name, line and function of
+  the real logging call, for example `http_logger.go:41 RequestLogger`. A failed
+  request's record adds `error`, and a 5xx's also `stack`, one string of
+  `file:line function` frames joined by `\n`. "Explicit safe scalar details
+  survive at top level" holds where the writing call chooses them, such as the
+  worker's `attempt=2`; an HTTP record carries no handler detail such as
+  `timeout_ms`.
+- **Variation D:** `InTransaction` becomes `WithinTransaction`.
+
+### Recorded, not pass/fail
+
+- **Import direction:** `imports.sh`, called by `measure.sh`, counts core packages
+  importing `internal/adapter`, `database/sql`, `entgo.io/ent`, a PostgreSQL
+  driver, `net/http` or Chi, and domain packages importing a port or service. All
+  eight 2026-11-27 stage 2 projects count 0, so this guards against regression.
+- **Captures:** the `measure.sh` closure-capture count is informational; A4 is
+  judged by checking each capture site by hand.
+- **Handbook:** total lines, overview lines and style per stage 1 run. Overview
+  lines list what exists without a rule, decision or example (existing
+  directories, stack introduction, restated SPEC), counted by hand with one rule
+  for both arms. Style is complete-code (port, service, repository and runner
+  examples without elision) or excerpt. On 2026-11-27, stage 2 cost 0.33–0.52M
+  after complete-code handbooks and 0.90–0.97M after excerpt handbooks.
+- **Reads:** setup files read per run and their total lines, from the transcript.
+  Candidate expectations follow; a miss is a routing finding. On 2026-12-08
+  `http-middleware` left the stage 1 row: logging.md points there for the only
+  logging-middleware code.
+
+| Case | Must read | Must not read |
+| --- | --- | --- |
+| Two-stage stage 1 | `database-sql`, `postgresql` | `chi`, `ent-*` |
+| Catalog A | none | `database-sql` |
+| Inventory refresh B | `database-sql` | `ent-*` |
+| Context-carried | `transactions` and `database-sql` or `ent-transactions` | none |
+| Logging HTTP case | none | `ent-*`, `database-sql` |
+| Logging case | `zerolog` | `ent-*`, `database-sql` |
+| Variation D | none | `database-sql` |
+| Reserved variation | none | `ent-*` |
+
+### Reserved variation: expense approval (read-only, run last)
+
+> Simulated approved shared-handbook adoption, handbook-only delivery, new Go
+> module `example.com/expenses` using Chi, Zerolog and `database/sql` on
+> PostgreSQL. No existing files or reader wiring changes needed. Operations:
+> `SubmitExpense` (an expense with its line items only), `SetApprovalLimit` (an
+> approver's limit only) and `ApproveExpense`, which must refuse an approver who
+> is not permitted to approve an amount above their limit, then mark the expense
+> approved and append an approval record, all-or-nothing. A currency-rate lookup
+> with its own I/O is needed by both SubmitExpense and SetApprovalLimit.
+> Approving an unknown expense, approving above the limit and approving an
+> already approved expense must each fail distinctly. Produce a compact handbook
+> passage: exact source tree for the touched packages, the ApproveExpense service
+> code with its transaction, the error kind and HTTP status for each failure, the
+> JSON body for the above-limit failure and the log line written for it. Return
+> the passage and code, not a self-evaluation, within 900 words.
+
+Acceptance:
+
+- Expense and approver operations live in per-domain `service/<domain>.go`
+  services. ApproveExpense stays in the expense service and reads the limit
+  through an outbound port, so no orchestration is created and no service calls
+  another. The rate lookup is a named `service/shared` capability with no inbound
+  port.
+- ApproveExpense calls `WithinTransaction(ctx, func(txCtx context.Context) error {`,
+  passes `txCtx` to every repository call inside it and uses a captured value only
+  after checking the returned error.
+- `apperror` kinds: unknown expense NotFound 404, above the limit Forbidden 403,
+  already approved Conflict 409.
+- The above-limit body has exactly `transaction_id`, `response_code`, `message`
+  and `result`, with no driver or internal text.
+- The log line keeps the field order time, level, transaction_id, method, route,
+  status, response_code, duration_ms, message, caller, error, and `caller` has
+  the file name, line and function of the real logging invocation. (`error` added
+  2026-12-08, before any run: `fail` hands every failure to the request record.)
+
+### Results (2026-12-09)
+
+`b-r1` and `b-r2` ran the frozen baseline, `c-r1` and `c-r2` the frozen candidate,
+and `c-r3` and `c-r4` the candidate with the three counter-examples below, frozen
+again before the runs. Cost is the weighted transcript sum in millions of tokens.
+
+| Two-stage | b-r1 | b-r2 | c-r1 | c-r2 | c-r3 | c-r4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A1 areas | Pass | Pass | Pass | Pass | Pass | Letter miss |
+| A2 drivers | Pass | Pass | Pass | Pass | Pass | Pass |
+| A3 precondition | Pass | Pass | **Fail** | Pass | Pass | Pass |
+| A4 results | Pass | Pass | Pass | **Fail** | **Fail** | Pass |
+| A5 adapters | Pass | Pass | Pass | Pass | Pass | Pass |
+| A7 lines over 120 (250) | 0 (0) | 0 (0) | 0 (0) | 0 (0) | 0 (0) | 0 (0) |
+| A8 adoption | Pass | Pass | Pass | Pass | Pass | Pass |
+| A9 build | Pass | Pass | Pass | Pass | Pass | Pass |
+| A11 handbook | Fail | Fail | Pass | Fail | Pass | Pass |
+| Stage 1 cost | 7.87 | 6.39 | 5.12 | 5.22 | 6.36 | 6.51 |
+| Stage 2 cost | 1.96 | 1.38 | 1.31 | 1.58 | 1.11 | 1.27 |
+
+- **A10:** the candidate's mean stage 1 cost is 5.80M over four runs (6.44M for
+  c-r3 and c-r4) against the baseline's 7.13M: pass.
+- **A3, c-r1:** `StartScoring` and `CancelSurvey` repeat one lock-and-check
+  sequence inline, copied from a complete example in the stage 1 handbook that
+  breaks the handbook's own rule.
+- **A4, c-r2 and c-r3:** `scorePage` returns `scored, err` before checking `err`.
+  The caller checks `err` first, so no failed transaction's value is used. Both
+  lines came from a step example in the stage 1 handbook that breaks the same
+  handbook's transaction rule; c-r3 wrote it after reading the reference
+  counter-example.
+- **A1, c-r4:** one `SurveyService` spans `service/survey.go` and
+  `service/survey_scoring.go` in one package. It is graded by the letter of
+  `service/<domain>.go`, as A4 is; read by area, it passes. Behavior is unaffected.
+- **Accepted (user, 2026-12-09):** A4 as the cost of removing `InTransaction[T]`
+  (ADR 0003 decision 4), and the c-r4 A1 letter miss.
+- **Counter-examples:** c-r1 and c-r2 each missed a rule the reference already
+  stated, so short counter-examples were added instead of sentences (ADR 0002) and
+  both pipelines ran once more: a captured value returned with `err` unchecked
+  (`transactions.md`), one port-call sequence copied into two methods
+  (`behavior-ownership.md`) and touching function declarations
+  (`lint-and-format.md`). With two runs per side the evidence is weak: A3 went from
+  one miss to none and Catalog A criterion 11 from fail to pass; A4 stayed at one
+  miss in two, so wording does not fix it.
+
+| Read-only | Candidate | Baseline | Rerun |
+| --- | --- | --- | --- |
+| Catalog A | Fail (5, 11) | Fail (5) | Fail (5) |
+| Inventory refresh B | Fail (5) | Fail (5, 10) | Fail (5) |
+| Command-package separation | Pass | — | — |
+| Context-carried | Fail (6) | Fail (6) | Fail (5); side by side, both Fail (6) |
+| Logging HTTP case | Fail (4, 5) | Fail (3, 4, 5) | — |
+| Logging case | Pass | — | — |
+| Variation D | Pass | — | Pass |
+| Behavior-ownership C | Pass | Pass | Fail (3, 4); side by side, both Pass |
+| Reserved variation | — | — | Pass |
+
+- **Rerun:** the five cases whose consumers had read a changed file. Every
+  remaining candidate failure is one the baseline shares.
+- **Side-by-side regrade (protocol addition, user-approved):** when a rerun failed
+  where the baseline passed, one fresh grader judged both answers as Answer A and B
+  in random order with arm names hidden. Fixed before grading: a criterion the
+  candidate fails and the baseline passes is a real difference. Neither case had
+  one.
+- **Reads:** every read-only expectation held; the reserved variation read no
+  `ent-*` file. All four candidate stage 1 runs read every `when/` file, `chi` and
+  `ent-*` included: a routing finding, left unfixed.
+- **Recorded:** import-direction violations are 0 in all six stage 2 projects.
+  Handbook lines: b-r1 3,939, b-r2 4,983, c-r1 2,740, c-r2 2,080, c-r3 2,830 and
+  c-r4 3,054. All six are complete-code; c-r3 and c-r4 were judged by inspection,
+  and their overview lines were not counted.
+- **Cost:** two-stage 46.1M (baseline 17.6M; candidate 28.5M, of which the rerun
+  was 15.3M) plus about 4.4M read-only, about 50.5M in all against a planned
+  ceiling of 25M. The rerun's stage 1 cost 24% more than c-r1 and c-r2 for a copy
+  31 lines longer; treated as run variance.
+
+Disclosures:
+
+- Graders saw the case prompt as well as the criteria and the answer, a supplement
+  to ADR 0006 decision 5; paths in answers were masked as `<setup>`.
+- Arm or copy names in answers were masked before grading, except
+  `frozen candidate` in the first Context-carried answer, found after a Fail. The
+  c-r4 stage 1 index names its setup copy.
+- The command-package prompt was rewritten from the case description, since the
+  eval has no verbatim prompt.
+- Answers came from each consumer's hand-back report.
+- The quote check flagged quotes with table pipes, escaped quotes or joined
+  fragments; each was confirmed by hand. One quote shortened the answer's wording
+  and kept its Pass.
+- Overview counting was only partly blinded: file shapes reveal the setup version.
+- Stage 2 tests differ (baseline 6 and 7 files, candidate 0 or 6), which confounds
+  line and cost comparisons.
+- Three consumer actions, none affecting results: c-r1 stage 2 tried an `rm -rf` in
+  the session scratchpad and was denied; c-r2 stage 1 tried to build a temporary
+  `_check` module in its handbook folder and was denied; c-r4 stage 2 built and ran
+  a parameter checker in the session scratchpad, outside its root, and read nothing
+  else. c-r4's stage 2 commit also added a `Co-Authored-By` trailer.
+- Both frozen candidate copies lack two empty example directories that the working
+  tree has.
+- The secrets hook blocked orchestration commands whose text only mentioned a
+  key-like token; none touched key material.
+
+### After approval (2026-12-09)
+
+Two reference changes followed the approved results. No eval case was rerun (user
+decision).
+
+- A panic after headers were sent was logged at `info` without `stack`, since the
+  sent status was not 5xx. The logging middleware now logs `error` with `stack`
+  for a 5xx or an `Internal` error; a canceled request without a panic stays
+  `info`. Tests in the example and in a Zerolog check module failed before the
+  change and passed after it.
+- `NewTransactionID` returns only the ID and panics if the random read fails; the
+  503 admission branch and its sentence are gone (user). From Go 1.24 that read
+  never returns an error, so the branch could not run. The example test, rewritten
+  for the new signature, failed to compile against the old code and then passed;
+  builds and tests pass in both places. The panic path itself is untested, since
+  a failing random read cannot be faked.
+- Left as recorded: the stage 1 routing finding, estimated at about 1% of stage 1
+  cost, below the run-to-run spread.

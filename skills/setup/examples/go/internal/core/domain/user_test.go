@@ -7,39 +7,46 @@ import (
 	"time"
 
 	"example.com/architecture-handbook/internal/core/domain"
+	"example.com/architecture-handbook/internal/pkg/apperror"
 )
 
-func TestNewUserRejectsInvalidInput(t *testing.T) {
-	tests := []struct {
-		name     string
-		userName string
-		email    string
+func TestNewUser(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 16, 20, 13, 53, 0, time.FixedZone("KST", 9*60*60))
+	t.Run("normalizes accepted input and stores time in UTC", func(t *testing.T) {
+		user, err := domain.NewUser(0, "  Alice  ", "  ALICE@Example.COM  ", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if user.Name != "Alice" || user.Email != "alice@example.com" || !user.CreatedAt.Equal(now) ||
+			user.CreatedAt.Location() != time.UTC {
+			t.Fatalf("NewUser() = %+v", user)
+		}
+	})
+	longEmail := strings.Repeat("a", 64) + "@" + strings.Repeat("b", 186) + ".com" // 255 bytes
+	for _, tc := range []struct {
+		name, userName, email string
+		id                    int
+		now                   time.Time
 	}{
-		{name: "empty name", userName: " \t ", email: "alice@example.com"},
-		{name: "long name", userName: strings.Repeat("a", 101), email: "alice@example.com"},
-		{name: "leading NUL in name", userName: "\x00Alice", email: "alice@example.com"},
-		{name: "embedded NUL in name", userName: "Al\x00ice", email: "alice@example.com"},
-		{name: "missing email", userName: "Alice", email: ""},
-		{name: "malformed email", userName: "Alice", email: "not-an-address"},
-		{name: "display name is not an email", userName: "Alice", email: "Alice <alice@example.com>"},
-		{name: "multiple addresses", userName: "Alice", email: "alice@example.com,bob@example.com"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := domain.NewUser(tt.userName, tt.email, time.Unix(0, 0))
-			if !errors.Is(err, domain.ErrInvalidInput) {
-				t.Fatalf("NewUser error = %v, want ErrInvalidInput", err)
+		{name: "blank name", userName: " \t ", email: "alice@example.com", now: now},
+		{name: "name over 100 runes", userName: strings.Repeat("a", 101), email: "alice@example.com", now: now},
+		{name: "leading NUL in name", userName: "\x00Alice", email: "alice@example.com", now: now},
+		{name: "embedded NUL in name", userName: "Al\x00ice", email: "alice@example.com", now: now},
+		{name: "missing email", userName: "Alice", now: now},
+		{name: "malformed email", userName: "Alice", email: "not-an-address", now: now},
+		{name: "display name", userName: "Alice", email: "Alice <alice@example.com>", now: now},
+		{name: "two addresses", userName: "Alice", email: "alice@example.com,bob@example.com", now: now},
+		{name: "email over 254 bytes", userName: "Alice", email: longEmail, now: now},
+		{name: "negative ID", userName: "Alice", email: "alice@example.com", id: -1, now: now},
+		{name: "zero time", userName: "Alice", email: "alice@example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			user, err := domain.NewUser(tc.id, tc.userName, tc.email, tc.now)
+			var appErr *apperror.Error
+			if user != nil || !errors.As(err, &appErr) || appErr.Code != "invalid_user" {
+				t.Fatalf("NewUser() = %v, %v; want nil and invalid_user", user, err)
 			}
 		})
-	}
-}
-
-func TestNewUserNormalizesAcceptedInput(t *testing.T) {
-	user, err := domain.NewUser("  Alice  ", "  ALICE@Example.COM  ", time.Unix(0, 0))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if user.Name != "Alice" || user.Email != "alice@example.com" {
-		t.Fatalf("unexpected normalized user: %+v", user)
 	}
 }

@@ -1,0 +1,24 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - revive
+    - lll
+  settings:
+    lll:
+      line-length: 120
+    revive:
+      rules:
+        - name: argument-limit
+          arguments: [4]
+        - name: var-naming
+        - name: receiver-naming
+        - name: error-naming
+formatters:
+  enable:
+    - gofmt

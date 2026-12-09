@@ -8,12 +8,9 @@ import (
 
 type UserProvider interface {
 	FindByID(context.Context, int) (*domain.User, error)
+	List(ctx context.Context, offset, limit int) (domain.Users, error)
 }
 
 type UserRepository interface {
 	Insert(context.Context, *domain.User) (*domain.User, error)
-}
-
-type AuditRepository interface {
-	RecordUserCreated(context.Context, *domain.User) error
 }

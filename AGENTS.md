@@ -147,6 +147,7 @@ Skills use harness-specific tool names only where a concrete dispatch template n
 
 - **Add a skill**: create `skills/<name>/SKILL.md` with frontmatter `name:` and `description:`. The `description` is the auto-invocation trigger — write it as a precise activation condition (when to use, not what it does), matching the tone of existing skills.
 - **Edit a skill**: invoke `harness-flow:writing-skills` first — it applies to `SKILL.md` files and skill prompt templates (e.g. `*-prompt.md`). Do not break the chain order above; keep cross-references (e.g. `harness-flow:writing-plans`) stable.
+- **Edit the setup skill**: read the ADRs in `docs/setup/adr/` first. They record why each reference rule is kept or cut, the 100-line and 100-column limit per reference file, and how a change is verified with `tests/skills/setup-go-profile.eval.md`.
 - **Reinstall plugin locally for testing**: use the target harness's plugin/marketplace commands; the marketplace `source: "./"` lets the repo install itself. OMP uses `omp plugin marketplace add <repo>` then `omp plugin install harness-flow@harness-flow`.
 - **Run tests**: `node --test` (Node 18+ built-in runner; hook unit/smoke tests, manifest/runtime-contract tests, and skill-script tests).
 - **Add a hook**: register Claude Code/Codex hooks in `hooks/hooks.json`; place native OMP pre/post factories under `hooks/pre/` or `hooks/post/`. Gate on `HARNESS_FLOW_HOOKS_OFF=1`, reuse shared matchers, and add unit plus harness-native smoke coverage.

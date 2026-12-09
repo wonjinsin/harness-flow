@@ -1,2 +1,4 @@
 .claude
 docs/harness-flow
+# Keep the setup examples' SQL migrations even where a global *.sql ignore applies.
+!skills/setup/**/*.sql

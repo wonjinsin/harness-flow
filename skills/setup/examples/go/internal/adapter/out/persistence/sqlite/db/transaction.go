@@ -1,48 +1,36 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"sync/atomic"
+
+	"example.com/architecture-handbook/internal/pkg/apperror"
 )
 
-var (
-	ErrNestedTransaction       = errors.New("nested transactions are not supported")
-	ErrTransactionScopeExpired = errors.New("transaction context scope has expired")
-	ErrTransactionPoolMismatch = errors.New("transaction context belongs to another database pool")
-)
+var ErrTransactionRollbackOnly = errors.New("a joined call failed, so the transaction rolled back")
 
-type transactionScopeKey struct{}
+type scopeKey struct{} // private, so only WithinTransaction puts a transaction in a context
 
-type transactionScope struct {
-	pool   *sql.DB
-	tx     *sql.Tx
-	active atomic.Bool
+type scope struct {
+	tx           *sql.Tx
+	rollbackOnly atomic.Bool
 }
 
-type DBTX interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-	QueryRowContext(context.Context, string, ...any) *sql.Row
+type DBTX interface { // what *sql.DB and *sql.Tx share
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// Executor never falls back to the base pool when a transaction scope is present.
-func Executor(ctx context.Context, pool *sql.DB) (DBTX, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
+func Executor(ctx context.Context, database *sql.DB) DBTX {
+	if s, ok := ctx.Value(scopeKey{}).(*scope); ok {
+		return s.tx
 	}
-	scope, ok := ctx.Value(transactionScopeKey{}).(*transactionScope)
-	if !ok {
-		return pool, nil
-	}
-	if scope.pool != pool {
-		return nil, ErrTransactionPoolMismatch
-	}
-	if !scope.active.Load() {
-		return nil, ErrTransactionScopeExpired
-	}
-	return scope.tx, nil
+	return database
 }
 
 type Transactor struct {
@@ -53,38 +41,37 @@ func NewTransactor(database *sql.DB) *Transactor {
 	return &Transactor{database: database}
 }
 
-func (t *Transactor) WithinTransaction(ctx context.Context, operation func(context.Context) error) error {
-	return WithinTransaction(ctx, t.database, operation)
-}
-
-func WithinTransaction(ctx context.Context, database *sql.DB, operation func(context.Context) error) (err error) {
-	if ctx.Value(transactionScopeKey{}) != nil {
-		return ErrNestedTransaction
-	}
-	tx, err := database.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin transaction: %w", err)
-	}
-	scope := &transactionScope{pool: database, tx: tx}
-	scope.active.Store(true)
-	// Also protects panics and cancellation; after Commit this is ErrTxDone.
-	defer func() {
-		scope.active.Store(false)
-		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
-			err = errors.Join(err, fmt.Errorf("rollback transaction: %w", rollbackErr))
+func (t *Transactor) WithinTransaction(ctx context.Context,
+	fn func(txCtx context.Context) error) error {
+	if s, ok := ctx.Value(scopeKey{}).(*scope); ok { // joined: only the outermost call commits
+		err := fn(ctx)
+		if err != nil {
+			s.rollbackOnly.Store(true) // rolls back even if a caller swallows err
 		}
-	}()
-	txCtx := context.WithValue(ctx, transactionScopeKey{}, scope)
-	err = operation(txCtx)
-	scope.active.Store(false)
-	if err != nil {
 		return err
 	}
-	if err := ctx.Err(); err != nil {
-		return err
+	tx, err := t.database.BeginTx(ctx, nil)
+	if err != nil {
+		return apperror.Wrap(apperror.Internal, "begin_transaction_failed", "Internal server error",
+			SafeCause(ctx, err))
+	}
+	defer func() { _ = tx.Rollback() }() // no-op after Commit; fails only on a lost connection
+	s := &scope{tx: tx}
+	if err := fn(context.WithValue(ctx, scopeKey{}, s)); err != nil {
+		return err // unchanged, so its Kind and Code reach the caller
+	}
+	if s.rollbackOnly.Load() {
+		return apperror.Wrap(apperror.Internal, "transaction_rollback_only",
+			"Internal server error", ErrTransactionRollbackOnly)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit transaction: %w", err)
+		return apperror.Wrap(apperror.Internal, "commit_transaction_failed",
+			"Internal server error", SafeCause(ctx, err))
 	}
 	return nil
+}
+
+// SafeCause keeps ctx's error if ctx ended, or else only err's Go type, never its text.
+func SafeCause(ctx context.Context, err error) error {
+	return cmp.Or(ctx.Err(), fmt.Errorf("%T", err))
 }

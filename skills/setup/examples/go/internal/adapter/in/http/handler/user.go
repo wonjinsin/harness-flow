@@ -1,80 +1,110 @@
 package handler
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
+	"io"
 	"net/http"
 	"strconv"
 
 	"example.com/architecture-handbook/internal/adapter/in/http/dto"
-	"example.com/architecture-handbook/internal/core/domain"
 	inport "example.com/architecture-handbook/internal/core/port/in"
+	"example.com/architecture-handbook/internal/pkg/apperror"
+	"example.com/architecture-handbook/internal/pkg/httpresponse"
+	appLog "example.com/architecture-handbook/internal/pkg/logger"
 )
 
-type UserHandler struct {
+type UserController struct {
 	userUseCase inport.UserUseCase
-	logger      *slog.Logger
 }
 
-func NewUserHandler(userUseCase inport.UserUseCase, logger *slog.Logger) *UserHandler {
-	return &UserHandler{userUseCase: userUseCase, logger: logger}
+func NewUserController(userUseCase inport.UserUseCase) *UserController {
+	return &UserController{userUseCase: userUseCase}
 }
 
-func (h *UserHandler) Create(w http.ResponseWriter, r *http.Request) {
-	command, err := dto.DecodeCreateUser(http.MaxBytesReader(w, r.Body, 1<<20))
-	if err != nil {
-		h.writeError(w, r, err)
+func (c *UserController) CreateUser(w http.ResponseWriter, r *http.Request) {
+	var req dto.CreateUserRequest
+	if err := decodeJSON(http.MaxBytesReader(w, r.Body, 1<<20), &req); err != nil {
+		fail(w, r, err)
 		return
 	}
-	user, err := h.userUseCase.CreateUser(r.Context(), command)
+	u, err := c.userUseCase.CreateUser(r.Context(), req.ToCommand())
 	if err != nil {
-		h.writeError(w, r, err)
+		fail(w, r, err)
 		return
 	}
-	w.Header().Set("Location", "/users/"+strconv.Itoa(user.ID))
-	respond(w, r, h.logger, response{status: http.StatusCreated, value: dto.UserToResponse(user)})
+	w.Header().Set("Location", "/users/"+strconv.Itoa(u.ID))
+	body := httpresponse.Body{Message: "User created", Result: dto.ToUserResponse(u)}
+	httpresponse.Respond(w, r, http.StatusCreated, body)
 }
 
-func (h *UserHandler) Get(w http.ResponseWriter, r *http.Request) {
+func (c *UserController) GetUser(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil {
-		h.writeError(w, r, domain.ErrInvalidInput)
+		fail(w, r, apperror.Fail(apperror.Invalid, "invalid_user_id", "Invalid user ID"))
 		return
 	}
-	user, err := h.userUseCase.GetUser(r.Context(), id)
+	u, err := c.userUseCase.GetUser(r.Context(), id)
 	if err != nil {
-		h.writeError(w, r, err)
+		fail(w, r, err)
 		return
 	}
-	respond(w, r, h.logger, response{status: http.StatusOK, value: dto.UserToResponse(user)})
+	body := httpresponse.Body{Message: "User retrieved", Result: dto.ToUserResponse(u)}
+	httpresponse.Respond(w, r, http.StatusOK, body)
 }
 
-func (h *UserHandler) writeError(w http.ResponseWriter, r *http.Request, err error) {
-	status, message := http.StatusInternalServerError, "internal server error"
-	switch {
-	case errors.Is(err, domain.ErrInvalidInput):
-		status, message = http.StatusBadRequest, "invalid request"
-	case errors.Is(err, domain.ErrNotFound):
-		status, message = http.StatusNotFound, "user not found"
-	case errors.Is(err, domain.ErrEmailConflict):
-		status, message = http.StatusConflict, "email already exists"
-	default:
-		h.logger.ErrorContext(r.Context(), "user request failed", "error", err)
+func (c *UserController) ListUsers(w http.ResponseWriter, r *http.Request) {
+	offset, offsetErr := strconv.Atoi(cmp.Or(r.URL.Query().Get("offset"), "0"))
+	limit, limitErr := strconv.Atoi(cmp.Or(r.URL.Query().Get("limit"), "0"))
+	if offsetErr != nil || limitErr != nil {
+		fail(w, r, apperror.Fail(apperror.Invalid, "invalid_page", "Invalid page"))
+		return
 	}
-	respond(w, r, h.logger, response{status: status, value: dto.ErrorResponse{Error: message}})
-}
-
-type response struct {
-	status int
-	value  any
-}
-
-func respond(w http.ResponseWriter, r *http.Request, logger *slog.Logger, result response) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(result.status)
-	if err := json.NewEncoder(w).Encode(result.value); err != nil {
-		logger.ErrorContext(r.Context(), "write HTTP response failed", "error", err)
+	q := inport.ListUsersQuery{Offset: offset, Limit: limit} // Normalize owns defaults and bounds
+	page, err := c.userUseCase.ListUsers(r.Context(), q)
+	if err != nil {
+		fail(w, r, err)
+		return
 	}
+	body := httpresponse.Body{Message: "Users retrieved", Result: dto.ToUserListResponse(page)}
+	httpresponse.Respond(w, r, http.StatusOK, body)
+}
+
+func decodeJSON(body io.Reader, dst any) error {
+	decoder := json.NewDecoder(body)
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(dst) != nil || decoder.Decode(&struct{}{}) != io.EOF {
+		return apperror.Fail(apperror.Invalid, "invalid_json", "Invalid JSON body")
+	}
+	return nil
+}
+
+func fail(w http.ResponseWriter, r *http.Request, err error) {
+	if r.Context().Err() != nil {
+		return // the request itself is canceled or expired: send no response
+	}
+	appLog.SetError(r.Context(), err) // the logging middleware writes it once
+	status, message := httpStatus(err)
+	httpresponse.Respond(w, r, status, httpresponse.Body{Message: message})
+}
+
+var kindStatus = map[apperror.Kind]int{
+	apperror.Invalid:     http.StatusBadRequest,
+	apperror.NotFound:    http.StatusNotFound,
+	apperror.Conflict:    http.StatusConflict,
+	apperror.Forbidden:   http.StatusForbidden,
+	apperror.Unavailable: http.StatusServiceUnavailable,
+}
+
+func httpStatus(err error) (int, string) {
+	var appErr *apperror.Error
+	if errors.As(err, &appErr) && kindStatus[appErr.Kind] != 0 {
+		return kindStatus[appErr.Kind], appErr.Message
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return http.StatusGatewayTimeout, "Request timed out"
+	}
+	return http.StatusInternalServerError, "Internal server error"
 }
