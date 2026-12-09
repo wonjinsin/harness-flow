@@ -1,18 +1,12 @@
 package domain
 
 import (
-	"errors"
-	"fmt"
 	"net/mail"
 	"strings"
 	"time"
 	"unicode/utf8"
-)
 
-var (
-	ErrInvalidInput  = errors.New("invalid input")
-	ErrNotFound      = errors.New("user not found")
-	ErrEmailConflict = errors.New("email already exists")
+	"example.com/architecture-handbook/internal/pkg/apperror"
 )
 
 type User struct {
@@ -22,17 +16,20 @@ type User struct {
 	CreatedAt time.Time
 }
 
-type Users []*User
-
-func NewUser(name, email string, now time.Time) (*User, error) {
+// NewUser admits a new user under today's rules. A name holds no NUL, where SQLite's length()
+// stops, and an email has at most 254 bytes.
+func NewUser(id int, name, email string, now time.Time) (*User, error) {
 	name = strings.TrimSpace(name)
 	email = strings.ToLower(strings.TrimSpace(email))
-	if name == "" || !utf8.ValidString(name) || strings.ContainsRune(name, '\x00') || utf8.RuneCountInString(name) > 100 {
-		return nil, fmt.Errorf("%w: name must contain 1 to 100 characters", ErrInvalidInput)
+	if id < 0 || name == "" || utf8.RuneCountInString(name) > 100 || !utf8.ValidString(name) ||
+		strings.ContainsRune(name, '\x00') || now.IsZero() {
+		return nil, apperror.Fail(apperror.Invalid, "invalid_user", "Invalid user")
 	}
 	address, err := mail.ParseAddress(email)
-	if err != nil || address.Address != email || len(email) > 254 {
-		return nil, fmt.Errorf("%w: email must be a plain email address of at most 254 bytes", ErrInvalidInput)
+	if err != nil || address.Name != "" || address.Address != email || len(email) > 254 {
+		return nil, apperror.Fail(apperror.Invalid, "invalid_user", "Invalid user")
 	}
-	return &User{Name: name, Email: email, CreatedAt: now.UTC()}, nil
+	return &User{ID: id, Name: name, Email: email, CreatedAt: now.UTC()}, nil
 }
+
+type Users []*User

@@ -14,22 +14,29 @@
 - 처음 정한 `Error()`는 Code와 원인 원문을 돌려줬다. 그러면 5xx 로그에 driver 오류 원문이 남는다.
   로그 eval은 "Preserve useful sanitized causes without leaking credentials"를 요구하고,
   `password=`가 든 가짜 DB 오류로 이를 시험한다. 원문을 그대로 남기면 이 기준을 어긴다.
+- 처음 모양에는 오류가 난 위치가 없었다. 사용자(2026-12-02, 원문): "이게 error쪽이 error가 에러를
+  감싸는 형태로 해서 에러일때 stacktrace까지 다 나오게하면 안되나?"
 
 ## 결정
 
 1. 모든 층이 `internal/pkg/apperror`(package `apperror`)의 타입 하나를 쓴다. 이 패키지는 표준
    라이브러리만 import한다.
-2. 모양은 `Error{Kind, Code, Message, cause}`이고, 생성 함수는 `Fail(kind, code, message)`와
-   `Wrap(kind, code, message, cause)`다. `Error()`는 Code와 원인을 돌려주며 로그에만 쓴다.
+2. 모양은 `Error{Kind, Code, Message, cause, stack}`이고, 생성 함수는 `Fail(kind, code, message)`와
+   `Wrap(kind, code, message, cause)`다. 두 함수는 만들 때 호출 위치를 `stack`에 담는다. `Error()`는
+   Code와 원인을, `Stack()`은 그 위치를 돌려주며 둘 다 로그에만 쓴다.
 3. Kind와 HTTP 상태: Invalid 400, NotFound 404, Conflict 409, Forbidden 403, Unavailable 503.
-   그 밖은 500이고, `context.DeadlineExceeded`는 504다.
+   Kind의 0 값인 Internal은 500이고, 원인이 `context.DeadlineExceeded`면 504다.
 4. 응답에는 `Message`만 쓴다. `err.Error()`를 응답에 넣지 않는다.
 5. driver 오류를 감싸는 adapter는 비밀값이 들어갈 수 없는 부분만 원인으로 남긴다: SQLSTATE, 제약
-   이름, context 오류. 예를 들어 PostgreSQL 23505는 Conflict로 분류한다.
+   이름, context 오류, Go 타입 이름. 분류도 message 글자가 아니라 이 값들로 한다. 예를 들어
+   PostgreSQL 23505는 Conflict로 분류한다.
 6. 확인: 비밀값이 든 가짜 오류를 넣어도 로그와 응답에 그 값이 나오지 않는지 시험한다.
-7. runner 안의 기술 오류(예: rollback-only)는 sentinel로 두고, 응답은 500이다.
-8. 분류하지 못한 오류는 `apperror`가 아닌 평범한 오류로 500이 된다. 원인에는 고정 작업 이름과
-   SQLSTATE(있으면 제약 이름) 또는 Go 타입 이름만 남긴다. 예: `insert user: sqlstate 42P01`.
+7. runner의 실패(시작, rollback-only, commit)는 `Internal`과 작업 code로 감싼다. rollback-only는
+   sentinel `ErrTransactionRollbackOnly`를 원인으로 둔다. 응답은 500이다.
+8. 분류하지 못한 오류도 `Internal`과 작업 code로 감싼다. 원인에는 SQLSTATE(있으면 제약 이름),
+   context 오류 또는 Go 타입 이름만 남긴다. 예: `insert_user_failed: sqlstate 42P01`.
+9. 5xx 기록에는 `stack`을 남긴다. 오류를 만든 곳부터 이 module의 frame만 caller와 같은
+   `파일:줄 함수` 모양으로 `\n`으로 잇는다. worker와 CLI 실패 기록에는 남기지 않는다.
 
 ## 근거
 
@@ -49,6 +56,10 @@
 - 고르지 않은 안: `Error()`가 Code만 돌려주는 방식. 비밀값은 막지만 5xx 로그에서 원인이 사라진다.
 - 고르지 않은 안: 원문에서 비밀 패턴만 지우는 방식. 더 자세하지만 비밀의 모양을 미리 다 알 수 없다.
   예를 들어 22P02 오류 원문에는 사용자가 넣은 값이 그대로 들어간다.
+- `stack`: Go의 `%w`는 글만 이어 붙여서, 위치는 오류를 만들 때 따로 기록해야 한다. 그래서 분류하지
+  못한 오류도 평범한 오류 대신 `Wrap`으로 만든다. zerolog의 기본 stack 출력은 보관 종료된
+  pkg/errors가 필요하고 배열로 찍어서, zerolog.md가 `ErrorStackMarshaler`를 바꿔 `.Stack()`이 문자열
+  하나를 쓰게 한다. 사용자는 panic에만 남기는 안 대신 모든 5xx를 골랐다(원문 "모든 5xx에 넣을까요").
 
 ## 결과
 
@@ -58,4 +69,7 @@
 - 테스트는 `errors.Is` 대신 `errors.As`로 꺼내 `Code`를 확인한다. 예제의 sentinel, handler, 테스트도
   같은 타입으로 바꾼다.
 - 대가: 원인에 원문이 없으니 분류하지 못한 driver 오류는 진단 정보가 적다. 운영자는 SQLSTATE나 타입
-  이름까지만 알고, 오류가 일반 wrapper에 싸이면 타입 이름도 쓸모없을 수 있다.
+  이름까지만 알고, 오류가 일반 wrapper에 싸이면 타입 이름도 쓸모없을 수 있다. 다만 `stack`이 오류를
+  만든 줄을 가리켜 위치는 찾을 수 있다.
+- 대가: PostgreSQL 연결 실패(`*pgconn.ConnectError`)는 Unavailable이라 비밀번호가 틀려도 503이다.
+  사용자가 받아들였다(2026-12-05).

@@ -2,7 +2,8 @@
 
 - 상태: 제안. candidate eval을 통과하면 같은 커밋에서 승인으로 바꾼다.
 - 날짜: 2026-11-29
-- 범위: `skills/setup/SKILL.md`, `skills/setup/references/`, `skills/setup/examples/go/README.md`
+- 범위: `skills/setup/SKILL.md`, `skills/setup/references/`,
+  `skills/setup/examples/go/`(코드와 README)
 - 관련: [0002](0002-rules-kept-and-cut.md), [0005](0005-why-rules-still-matter.md),
   [0006](0006-verification.md)
 
@@ -47,6 +48,8 @@
 ## 결정
 
 1. reference 파일마다 100줄 이하, 한 줄 100자 이하다. 코드 블록 줄도 같다. 예제 Go 파일은 뺀다.
+   예외는 `SKILL.md` frontmatter의 `description` 한 줄(198자)이다. 여러 줄로 접으면 저장소 테스트가
+   깨지고, 줄이면 스킬이 불리는 조건이 바뀐다.
 2. 세 폴더로 나눈다.
    - `references/adoption/`: 도입 절차(`discover.md`, `write.md`, `verify.md`).
    - `references/go/`: 항상 읽는 Go 규칙.
@@ -61,9 +64,12 @@
    줄마다 반복되기 때문이다.
 7. 사용자나 프로젝트가 정하지 않으면 기본 스택은 Go·Chi·Ent·PostgreSQL·Zerolog다. core 규칙은
    스택과 무관하게 쓰고, 라이브러리 전용 코드는 `when/` 파일로 보낸다.
+8. 실행 가능한 예제도 core reference를 따른다. route, 응답 envelope, 오류 code, 로그 기록, 시험
+   모양이 같다. Chi·Ent·PostgreSQL·Zerolog 자리에 표준 라이브러리(ServeMux, `database/sql`과
+   SQLite, `log/slog`)를 쓰는 점만 다르다. 테이블은 API가 아니라 `cmd/migrate`가 만든다.
 
-새 지도는 파일 31개(`SKILL.md` 포함)이고 추정 약 2,160줄이다(같은 범위로 지금 5,471줄).
-파일 목록과 범위는 `SKILL.md`에 있다.
+새 지도는 파일 31개(`SKILL.md` 포함), 2,831줄이다. 처음 추정은 약 2,160줄이었고, 같은 범위로
+7ef9bcb는 5,471줄이다. 파일 목록과 범위는 `SKILL.md`에 있다.
 
 ## 근거
 
@@ -78,6 +84,9 @@
   유지하고 넘는 표만 목록으로 바꾼다.
 - 짧은 지도와 필요할 때만 읽는 파일은 바깥 실무와 같은 방향이다
   ([0005](0005-why-rules-still-matter.md)).
+- 옛 예제는 README에 reference와 '일부러 다르다'고 적고, 다른 API(`/health`, `{"error":...}` 본문)와
+  handler가 직접 남기는 로그를 보여 줬다. 마무리에서 사용자가 예제를 확정 reference 모양으로 맞추는
+  7가지를 정했다(2026-12-07, 원문 "추천대로 진행해줘").
 
 ## 결과
 
@@ -88,5 +97,8 @@
   그대로 들어올 수 없다.
 - 파일 이름과 링크가 바뀐다. 루트 `README.md`, `SKILL.md`의 앵커, `examples/go/README.md`,
   testing 장의 예제 링크를 같은 변경에서 고친다.
+- 예제는 커졌다. Go 코드는 760줄에서 1,395줄로, 시험은 652줄에서 1,045줄로 늘었다. 로그 key
+  순서와 envelope를 표준 라이브러리로 직접 구현하고(slog handler 175줄), DB를 여는 시험 helper를
+  package마다 따로 둔다(시험만을 위해 공개하지 않는 규칙).
 - 이미 도입한 프로젝트는 다음 갱신 때 새 구조와 충돌할 수 있다. 갱신 절차가 구조 충돌을
   사용자에게 묻는다.

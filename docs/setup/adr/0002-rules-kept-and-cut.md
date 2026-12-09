@@ -23,11 +23,12 @@ eval 문구를 고치는 것도 함께 승인받았다.
   한다.
 - HTTP: 기본 라우트, 응답 4필드 계약, middleware 순서, renderer.
 - domain: 집합체 규칙과 핸드북의 집합체 지도, 생성과 복원의 구분. domain은 시각을 인자로 받고,
-  service는 `time.Now()`를 직접 부른다.
+  service는 `time.Now()`를 직접 부른다. 시각 정밀도는 따로 맞추지 않는다.
 - 코드 한 줄기: command, inbound·outbound port, service, DTO·mapper, controller를 완전한 코드로
   하나씩 두고, 각각 잘못된 예를 붙인다.
 - persistence: provider는 읽기, repository는 쓰기. 집합체 범위 SQL, unique 제약 위반만 conflict,
-  version 조건과 영향 행 정확히 1개, 검토된 migration 파일을 별도 단계에서 적용, pagination.
+  version 조건과 영향 행 정확히 1개, 검토된 migration 파일을 별도 단계에서 적용, pagination. 시각은
+  UTC로 쓰고 UTC로 읽는다.
 - 로그: `transaction_id` 형식, 필드 순서와 caller 형식, 로그를 남기는 owner. 순서를 맞추는 writer는
   코드 없이 결과와 확인 방법만 둔다.
 - 테스트: 핵심 규칙, 명령 4줄, 15줄 table test 예. PostgreSQL 테스트는 코드 없이 규칙과 확인 방법만
@@ -78,10 +79,15 @@ eval 문구를 고치는 것도 함께 승인받았다.
   rollback-only를 결과만으로 확인하기 어려워 코드를 남긴다.
 - 운영 사례에서 이미 있던 규칙이 지켜지지 않았다면 문장을 더하지 않는다. 라벨이 필요한 규칙은
   라벨을 바로 앞에 붙이고, 짧은 반례를 둔다.
+- 시각(사용자, 2026-12-05, 원문): "그리고 디비는 항상 UTC 기준으로 입출력하고 싶음 디비도 그렇고",
+  "시간 정밀도까지 신경스는건 너무 오바인거 같은데, 그냥 time.Now()로 하고, 다른데들과는 그냥
+  일관성만 있게해줘".
 
 ## 결과
 
 - 뺀 규칙은 생성되는 핸드북에서도 빠진다. 서버 timeout, 입력 한도, 돈을 `float64`로 쓰지 않는 규칙,
   잠금 순서 같은 보호는 기본 핸드북에 없다. 필요한 프로젝트가 스스로 정한다.
+- 대가: Linux의 `time.Now()`는 나노초까지 있어서, 마이크로초까지 저장하는 PostgreSQL에서 다시 읽은
+  시각은 처음 값과 `Equal`하지 않을 수 있다.
 - 바뀐 결정에 맞춰 eval 기준 몇 개를 고쳤다. 목록은 [0006](0006-verification.md)이 가리키는 eval
   절에 있다.

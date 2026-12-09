@@ -20,6 +20,13 @@ func (e *Error) Unwrap() error { return e.cause }
 func (e *Error) Stack() []uintptr { return e.stack }
 ```
 
+Wrong, as the two methods touch, a layout gofmt keeps and even aligns:
+
+```go
+func (e *Error) Unwrap() error    { return e.cause }
+func (e *Error) Stack() []uintptr { return e.stack }
+```
+
 ## Config
 
 Start the module root's `.golangci.yml` from this config. Rule names and settings follow

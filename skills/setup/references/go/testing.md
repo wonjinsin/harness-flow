@@ -75,11 +75,9 @@ Through the actual router, compare decoded JSON values, not text:
   load the same version, then save, and exactly one updates a row.
 - PostgreSQL setup: [postgresql.md](when/postgresql.md), PostgreSQL only.
 
-[user_test.go](../../examples/go/internal/adapter/out/persistence/sqlite/repository/user_test.go) in
-the example shows these shapes on SQLite only: `TestAuditConstraintFailureRollsBackFirstWrite`,
-`TestNestedRunnerJoinsOuterTransaction`, `TestSwallowedJoinedErrorRollsBackOuterTransaction`,
-`TestProviderReadsUncommittedWriteThroughTransactionContext` and
-`TestConcurrentOrdinaryCallDoesNotBorrowTransactionScope`.
+On SQLite only, the example shows the transaction shapes in the subtests of
+`TestTransactor_WithinTransaction` in its
+[runner tests](../../examples/go/internal/adapter/out/persistence/sqlite/db/transaction_test.go).
 
 ## Commands
 

@@ -69,6 +69,20 @@ opening helpers.
 - Adapters may branch while decoding or querying: no `if` or `for` ban, no line quota, and no
   Manager, Facade or interface for simple CRUD or direct mapping.
 
+Wrong, as the transaction callbacks of `AddOrderLine` and `CancelOrder` both open with this same
+sequence of port calls, so a step later added to one is missed by the other:
+
+```go
+order, err := s.orderProvider.FindByID(txCtx, cmd.OrderID)
+if err != nil {
+    return err
+}
+user, err := s.userProvider.FindByID(txCtx, order.UserID)
+if err != nil {
+    return err
+}
+```
+
 ## Verify at the owner and the boundary
 
 - Test each owner directly, with no server or database: acceptance and rejection, and for

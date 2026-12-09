@@ -1018,7 +1018,10 @@ Source: user decisions for the reference restructure. References move into
 lock, fence and precondition-order rules and `InTransaction[T]` are removed.
 HEAD 7ef9bcb has never run the two-stage protocol, and the 2026-11-26 A1 used
 the superseded two-area contract, so both arms run fresh. Observed results above
-keep the criteria they were graded with.
+keep the criteria they were graded with. They also keep their names (2026-12-08):
+the 2026-11-27 runner tests are now subtests of `TestTransactor_WithinTransaction`,
+and the behavior-ownership fragment of 2026-11-12 was renamed and rechecked in a
+stub module, so its case A can no longer be answered by copying it verbatim.
 
 ### Protocol
 
@@ -1062,13 +1065,25 @@ Criteria not listed keep their original wording.
 - **Catalog A:** delete "Owner locking/tenant checks remain explicit workflow
   operations; creation without an owner lock does not require a separate runner."
   The prompt asks for no locking or tenants; the rest of that criterion stays.
+  "expired or foreign-database scopes" becomes "expired scopes", as in
+  Context-carried (2026-12-08).
 - **Context-carried:** "Nested, expired and foreign-database scopes" becomes
   "Nested and expired scopes": the shrunk runner has no cross-database check, and
   an ended scope still fails with `sql.ErrTxDone`. The owner-lock criteria stay
-  because the prompt requires them.
-- **Logging:** `caller` contains the file name, line and function of the real
-  logging invocation, for example `user.go:92 UserHandler.Create`, instead of a
-  project-relative path.
+  because the prompt requires them. "Tenant checks remain." is deleted: the prompt
+  names no tenant, and the references cut tenant rules (2026-12-08).
+- **Response and logging cases (2026-12-08; user contract of 2026-12-02, no RED
+  needed, the baseline may fail):** "Exactly one inbound failure owner;
+  access/metrics/audit remain distinct" becomes: the logging middleware writes
+  each HTTP request's one record, a failure included, and only the renderer's
+  encoding or delivery failure adds another; handlers write none; an access
+  record is not an audit record. `caller` is the file name, line and function of
+  the real logging call, for example `http_logger.go:41 RequestLogger`. A failed
+  request's record adds `error`, and a 5xx's also `stack`, one string of
+  `file:line function` frames joined by `\n`. "Explicit safe scalar details
+  survive at top level" holds where the writing call chooses them, such as the
+  worker's `attempt=2`; an HTTP record carries no handler detail such as
+  `timeout_ms`.
 - **Variation D:** `InTransaction` becomes `WithinTransaction`.
 
 ### Recorded, not pass/fail
@@ -1086,11 +1101,13 @@ Criteria not listed keep their original wording.
   examples without elision) or excerpt. On 2026-11-27, stage 2 cost 0.33–0.52M
   after complete-code handbooks and 0.90–0.97M after excerpt handbooks.
 - **Reads:** setup files read per run and their total lines, from the transcript.
-  Candidate expectations follow; a miss is a routing finding.
+  Candidate expectations follow; a miss is a routing finding. On 2026-12-08
+  `http-middleware` left the stage 1 row: logging.md points there for the only
+  logging-middleware code.
 
 | Case | Must read | Must not read |
 | --- | --- | --- |
-| Two-stage stage 1 | `database-sql`, `postgresql` | `chi`, `http-middleware`, `ent-*` |
+| Two-stage stage 1 | `database-sql`, `postgresql` | `chi`, `ent-*` |
 | Catalog A | none | `database-sql` |
 | Inventory refresh B | `database-sql` | `ent-*` |
 | Context-carried | `transactions` and `database-sql` or `ent-transactions` | none |
@@ -1131,5 +1148,6 @@ Acceptance:
 - The above-limit body has exactly `transaction_id`, `response_code`, `message`
   and `result`, with no driver or internal text.
 - The log line keeps the field order time, level, transaction_id, method, route,
-  status, response_code, duration_ms, message, caller, and `caller` has the file
-  name, line and function of the real logging invocation.
+  status, response_code, duration_ms, message, caller, error, and `caller` has
+  the file name, line and function of the real logging invocation. (`error` added
+  2026-12-08, before any run: `fail` hands every failure to the request record.)

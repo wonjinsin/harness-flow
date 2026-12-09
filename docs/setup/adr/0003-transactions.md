@@ -2,7 +2,8 @@
 
 - 상태: 제안. candidate eval을 통과하면 같은 커밋에서 승인으로 바꾼다.
 - 날짜: 2026-11-29
-- 관련: [0002](0002-rules-kept-and-cut.md), [0006](0006-verification.md)
+- 관련: [0002](0002-rules-kept-and-cut.md), [0004](0004-error-cause-safety.md),
+  [0006](0006-verification.md)
 
 ## 맥락
 
@@ -55,8 +56,9 @@
    지금 있기에 너무 무거워".
 8. runner 코드는 라이브러리별 `when/` 파일에 약 65줄로 둔다. 남기는 동작: `txCtx`에서 트랜잭션
    꺼내기, 합류, rollback-only, 오류·panic 때 rollback. 빼는 동작: 끝난 scope 표시(database/sql이
-   `ErrTxDone`으로 막는다), 다른 DB pool 검사(DB 하나 기준), `CommitError` 타입(`fmt.Errorf`로
-   감싼다), commit 직전 `ctx.Err()` 확인.
+   `ErrTxDone`으로 막는다), 다른 DB pool 검사(DB 하나 기준), `CommitError` 타입(시작·rollback-only·
+   commit 실패는 `Internal`과 작업 code로 감싼다, [0004](0004-error-cause-safety.md)), commit 직전
+   `ctx.Err()` 확인.
 9. 예제는 stock·reservation 대신 예제 프로젝트와 같은 user + audit을 쓴다.
 
 ## 근거

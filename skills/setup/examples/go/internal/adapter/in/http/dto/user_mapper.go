@@ -1,54 +1,25 @@
 package dto
 
 import (
-	"encoding/json"
-	"fmt"
-	"io"
-	"time"
-
 	"example.com/architecture-handbook/internal/core/domain"
+	inport "example.com/architecture-handbook/internal/core/port/in"
 	"example.com/architecture-handbook/internal/core/port/in/command"
 )
 
-type CreateUserRequest struct {
-	Name  string `json:"name"`
-	Email string `json:"email"`
+func (r CreateUserRequest) ToCommand() command.CreateUserCommand {
+	return command.CreateUserCommand{Name: r.Name, Email: r.Email}
 }
 
-type UserResponse struct {
-	ID        int       `json:"id"`
-	Name      string    `json:"name"`
-	Email     string    `json:"email"`
-	CreatedAt time.Time `json:"created_at"`
+func ToUserResponse(u *domain.User) *UserResponse {
+	return &UserResponse{ID: u.ID, Name: u.Name, Email: u.Email, CreatedAt: u.CreatedAt}
 }
 
-type ErrorResponse struct {
-	Error string `json:"error"`
-}
-
-type HealthResponse struct {
-	Status string `json:"status"`
-}
-
-func DecodeCreateUser(body io.Reader) (command.CreateUserCommand, error) {
-	decoder := json.NewDecoder(body)
-	decoder.DisallowUnknownFields()
-	var request CreateUserRequest
-	if err := decoder.Decode(&request); err != nil {
-		return command.CreateUserCommand{}, fmt.Errorf("%w: decode request: %w", domain.ErrInvalidInput, err)
+func ToUserListResponse(page inport.UserPage) UserListResponse {
+	users := make(UserResponses, len(page.Users))
+	for i, u := range page.Users {
+		users[i] = ToUserResponse(u)
 	}
-	var trailing struct{}
-	if err := decoder.Decode(&trailing); err != io.EOF {
-		return command.CreateUserCommand{}, fmt.Errorf("%w: expected exactly one JSON object", domain.ErrInvalidInput)
-	}
-	return command.CreateUserCommand{Name: request.Name, Email: request.Email}, nil
-}
-
-func UserToResponse(user *domain.User) UserResponse {
-	return UserResponse{
-		ID:        user.ID,
-		Name:      user.Name,
-		Email:     user.Email,
-		CreatedAt: user.CreatedAt,
+	return UserListResponse{
+		Users: users, Offset: page.Offset, Limit: page.Limit, HasMore: page.HasMore,
 	}
 }

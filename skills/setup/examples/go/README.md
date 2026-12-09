@@ -1,198 +1,99 @@
-# Runnable Go architecture example
+# Runnable Go example
 
-Create a user and audit row atomically, then read the user through real HTTP and
-SQLite adapters. This [blueprint adaptation](../../references/go/architecture.md)
-uses standard-library `net/http` and `database/sql`, **not the canonical
-Chi/Ent/PostgreSQL profile**. No mock production adapter, external service,
-generated code or test-only production switch is required.
+A user and its audit row are created in one transaction, then read and listed over real HTTP and
+SQLite, with no mock production adapter, external service or generated code. It follows the core
+reference files, with ServeMux instead of Chi, `database/sql` and SQLite instead of Ent and
+PostgreSQL, and `log/slog` instead of Zerolog, keeping the routes, envelope, codes and log records.
 
-Its API deliberately differs: `POST /users`, `GET /users/{id}`, `GET /health`,
-direct user JSON and `{"error":"..."}` failures. The canonical profile instead
-uses `/users/` create/list, `/healthz` and the four-field
-`{transaction_id,response_code,message,result}` envelope, with flat JSON logs
-and automatic caller attribution. This existing teaching adaptation supplies
-neither that envelope/ID/logger contract nor list/compatibility redirects; its
-tests do not validate them. Preserve an existing application's wire contract
-when adapting it.
+## Commands
 
-## Prerequisites and exact commands
-
-Go 1.23+, a C compiler and `CGO_ENABLED=1` are required by the pinned
-`github.com/mattn/go-sqlite3 v1.14.53`. Use Xcode Command Line Tools on macOS or
-the distribution compiler on Linux. Do not set `GODEBUG=httpmuxgo121=1`: the
-router uses method-aware ServeMux patterns. The walkthrough needs `curl`, not
-SQLite CLI. This module is independent of the JavaScript repository.
+Go 1.23+, a C compiler (Xcode Command Line Tools on macOS) and `CGO_ENABLED=1` are required by
+`github.com/mattn/go-sqlite3`. Do not set `GODEBUG=httpmuxgo121=1`: the routes use method
+patterns. The lint step needs golangci-lint v2.
 
 ```sh
 cd skills/setup/examples/go
-go mod tidy
-CGO_ENABLED=1 go test ./...
 CGO_ENABLED=1 go test -race ./...
+CGO_ENABLED=1 go vet ./...
+CGO_ENABLED=1 golangci-lint run --config .golangci.yml ./...
 
 database_dir="$(mktemp -d)"
+CGO_ENABLED=1 go run ./cmd/migrate -database "$database_dir/users.db"
 CGO_ENABLED=1 go run ./cmd/api -listen 127.0.0.1:8080 -database "$database_dir/users.db"
 ```
 
-`go mod tidy` resolves the pinned dependency and real checksums. Use a fresh
-database for walkthrough ID 1. Defaults are `127.0.0.1:8080` and `users.db`;
-`-database` is a filesystem path, not a DSN, with an existing writable parent.
-Tables initialize at startup and persist across restarts. Occupied ports and
-unusable databases fail startup rather than silently falling back to memory.
-**Keep this unauthenticated teaching service on loopback, not a public network.**
+Run `cmd/migrate` first: it applies each `migrations/` file once, recorded in `schema_migrations`.
+The API creates no tables, so until then `/healthz` is 200 but `/users` calls reaching the database
+are 500. `-database` is a file path, not a DSN. Logs go to stdout as JSON lines. Ctrl-C stops
+admission, drains handlers for up to ten seconds and closes the database, and so does SIGTERM to a
+built binary (`go run` does not pass it on). **Keep this unauthenticated service on loopback.**
 
-Ctrl-C/SIGTERM stops admission, drains handlers for up to ten seconds and closes
-the database. Drain timeout force-closes connections and reports failure. For
-process/deployment checks, build and signal the binary directly, not `go run`:
+## HTTP walkthrough, from a second terminal
 
 ```sh
-CGO_ENABLED=1 go build -o /tmp/architecture-handbook-api ./cmd/api
-/tmp/architecture-handbook-api -listen 127.0.0.1:8080 -database /tmp/architecture-handbook-users.db
+api=http://127.0.0.1:8080
+post() { curl -i -X POST "$api/users" -H 'Content-Type: application/json' -d "$1"; }
+curl -i "$api/healthz"                                  # 200 OK
+post '{"name":"  Alice  ","email":"ALICE@Example.com"}' # 201 User created, Location: /users/1
+curl -i "$api/users/1"                                  # 200 User retrieved
+curl -i "$api/users?limit=1"                            # 200 Users retrieved
+post '{"name":"Another","email":"alice@example.com"}'   # 409 Email already exists
+post '{"name":" ","email":"broken"}'                    # 400 Invalid user
+curl -i "$api/users/999"                                # 404 User not found
+curl -i -X DELETE "$api/users/1"                        # 405 Method not allowed, Allow: GET, HEAD
 ```
 
-## HTTP walkthrough
+Every response body, failures and router 404/405 included, is the four-field envelope of
+[http-contract.md](../../references/go/http-contract.md), wrapped here for width:
 
-From another terminal:
-
-```sh
-# 200: {"status":"ok"}, a bounded database reachability probe.
-curl -i http://127.0.0.1:8080/health
-
-# 201: Location /users/1, normalized fields and generated creation timestamp.
-curl -i -X POST http://127.0.0.1:8080/users \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"  Alice  ","email":"ALICE@Example.com"}'
-
-# 200: the same persisted user.
-curl -i http://127.0.0.1:8080/users/1
-
-# 409: {"error":"email already exists"}; no second user/audit.
-curl -i -X POST http://127.0.0.1:8080/users \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Another Alice","email":"alice@example.com"}'
-
-# Both 400: {"error":"invalid request"}.
-curl -i -X POST http://127.0.0.1:8080/users \
-  -H 'Content-Type: application/json' -d '{"name":" ","email":"broken"}'
-curl -i -X POST http://127.0.0.1:8080/users \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Bob","email":"bob@example.com","admin":true}'
-
-# 400, 400, then 404: {"error":"user not found"} for the last request.
-curl -i http://127.0.0.1:8080/users/0
-curl -i http://127.0.0.1:8080/users/not-a-number
-curl -i http://127.0.0.1:8080/users/999999
+```json
+{"transaction_id":"20261207202501240VYRY9","response_code":"0201","message":"User created",
+ "result":{"id":1,"name":"Alice","email":"alice@example.com",
+ "created_at":"2026-12-07T11:25:01.240825Z"}}
 ```
 
-Success shape: `{"id":1,"name":"Alice","email":"alice@example.com","created_at":"<generated instant>"}`.
-Bodies are limited to 1 MiB; malformed, oversized, trailing or unknown-field JSON
-returns 400. Arrays are rejected; null/empty objects fail domain validation.
-Unexpected application/storage failures return 500 `{"error":"internal server error"}`;
-failed/timed-out health checks return 503 `{"error":"service unavailable"}`.
-Raw SQL, triggers, driver messages and stacks stay private; causes remain wrapped.
-Unmatched routes/unsupported methods retain ServeMux 404/405 behavior, not this
-JSON promise. GET patterns also support HEAD.
+A body over 1 MiB, an unknown field, a trailing value or an array returns 400 "Invalid JSON body".
+A store failure returns 500 "Internal server error" and logs its code and `stack`, never driver
+text. A path ServeMux would redirect to its cleaned form, such as `/users/./1`, gets 404 instead.
 
-## Code map and ownership
+## Code map
 
-| Owner | Source and responsibility |
+| Owner | Files |
 | --- | --- |
-| Composition | [`cmd/api/main.go`](cmd/api/main.go): flags, concrete dependencies, server/database lifecycle |
-| Domain | [`internal/core/domain/user.go`](internal/core/domain/user.go): invariants, entity and semantic errors |
-| Inbound contract | [`port/in/user.go`](internal/core/port/in/user.go) and [`command/user.go`](internal/core/port/in/command/user.go): interface and mutation input |
-| Application/outbound | [`service/user.go`](internal/core/service/user.go), [`port/out/user.go`](internal/core/port/out/user.go), [`transaction.go`](internal/core/port/out/transaction.go): concrete `UserService`/`NewUserService`, read/write and transaction ports |
-| HTTP | [`router.go`](internal/adapter/in/http/router.go), [`handler/`](internal/adapter/in/http/handler), [`dto/user_mapper.go`](internal/adapter/in/http/dto/user_mapper.go): routes, protocol/errors and wire mapping |
-| SQLite mechanics | [`db/database.go`](internal/adapter/out/persistence/sqlite/db/database.go), [`db/transaction.go`](internal/adapter/out/persistence/sqlite/db/transaction.go): schema/pool, private scope, executor and lifecycle |
-| SQLite behavior | [`provider/`](internal/adapter/out/persistence/sqlite/provider) and [`repository/`](internal/adapter/out/persistence/sqlite/repository): read/row mapping versus user/audit writes |
+| Entry points | `cmd/api/` composes and runs the API; `cmd/migrate/` applies `migrations/` |
+| Core | `internal/core/`: `domain/`, `port/in/`, `port/out/`, `service/` |
+| HTTP | `internal/adapter/in/http/`: `router.go`, `handler/`, `dto/`, `middleware/` |
+| SQLite | `internal/adapter/out/persistence/sqlite/`: `db/`, `provider/`, `repository/` |
+| Shared | `internal/pkg/`: `apperror/`, `logger/` (execution ID, slog handler), `httpresponse/` |
 
-Dependencies point inward; core imports no HTTP/SQL, and `db` imports no provider
-or repository. Command callers import the child package directly, without parent
-aliases; queries/results stay in parent `in` when needed. Command imports are only
-domain/stdlib, never parent/service/transport/ORM; context remains a separate argument.
-Entity boundaries use `*domain.User` and defined `domain.Users []*User`; small values
-stay values and missing lookups return `ErrNotFound`, never `(nil,nil)`. Apply the
-[coding contracts](../../references/go/coding-conventions.md), including named input
-at five total boundary parameters counting context but not receiver.
+## Choices of this example
 
-Audit is part of user creation, not another domain workflow: no empty shared
-package is needed. There are only inserts because no update/delete
-use case exists; later mutations belong to repositories, not read providers.
+- A name holds no NUL, where SQLite's `length()` stops, and an email has at most 254 bytes;
+  lowercasing the whole email is this example's policy, not a proof of ownership.
+- Times are stored as fixed-width UTC text (`db.TimeLayout`), so text order is time order.
+- SQLite names the failed column only in message text, which classification never reads, so a
+  unique violation means `email_conflict` only while email is the one unique column.
+- Every connection sets `_foreign_keys=on`, `_busy_timeout=5000` and `_txlock=immediate`; calls
+  queue for the one connection, so an outer-`ctx` call in a transaction waits until `ctx` ends.
 
-### Creation boundary
+## Tests and limits
 
-1. DTO decoding accepts one known-field JSON value and maps a `CreateUserCommand`.
-2. `NewUser` trims the name and requires 1–100 valid UTF-8 characters without NUL;
-   SQLite `length()` stops at NUL. Email must be a plain address of at most 254 bytes.
-   Trimming and lowercasing the **entire** email is this example's policy, not a
-   universal equivalence rule or proof of ownership/deliverability.
-3. The application invokes `WithinTransaction(ctx, func(txCtx context.Context) error)`
-   and calls its existing injected repositories with `txCtx`. Private adapter scope
-   binds one `sql.Tx`, without repository bundles or shared-field mutation.
-4. User insert yields the ID; audit records `user.created` with that ID/timestamp.
-   Database unique-email and foreign-key constraints decide validity, not an existence
-   precheck. Only the relevant user unique failure maps to `ErrEmailConflict`.
-5. Callback error, panic or cancellation attempts rollback; cancellation is checked
-   before commit. Success is returned only after commit. A later disconnect does
-   not undo it, and this example supplies no idempotency protocol for unknown outcomes.
+`TestTransactor_WithinTransaction` covers joining, rollbacks, cancellation and a commit error,
+`TestUserRepository_Insert` an eight-way duplicate-email race, and `TestNewRouter` the real router,
+middleware, service and SQLite through the walkthrough's statuses, a store 500, a panic and a
+canceled request. Each database test migrates its own `t.TempDir()` file. No test runs `cmd/api`.
 
-Each provider/repository resolves the executor per call: ordinary context selects
-the pool, `txCtx` selects that transaction and permits read-own-writes. Outer-context
-I/O inside the callback escapes it and can block on the occupied single connection.
-A nested runner joins the live scope and only the outermost commits; a joined error,
-even if swallowed, rolls the whole transaction back. Reject expired and foreign-pool
-scopes; do not retain/share callback contexts or resolve them to a fallback pool. `r.Context()` reaches SQL; readiness derives a
-one-second timeout. Reuse the runner across workflows; validation/owner-locking
-steps do not create a new runner. A single atomic statement needs no extra wrapper
-unless it joins a wider invariant. Different runners need an incompatible policy,
-not a mandatory UoW label. See [transaction rules](../../references/go/data-and-transactions.md).
+This is local evidence for the request and transaction paths, not production readiness. SQLite
+proves nothing about Chi, Ent, PostgreSQL or Zerolog, and one connection nothing about
+multi-process contention, durability or load; run the selected adapters for those. The audit row
+is no event publisher or tamper-proof log. Nothing authenticates, authorizes, encrypts or limits
+requests: anyone who reaches the server can read its users.
 
-### SQLite connection and schema policy
+## Related files
 
-Every connection uses `_foreign_keys=on`, `_busy_timeout=5000`, `_txlock=immediate`;
-one pooled PRAGMA would not enforce foreign keys on every connection. The pool has
-**one open connection**: application calls may compete, but this is not a parallel
-SQLite-writer implementation. Another process can exhaust the lock wait. Busy timeout
-is neither a retry policy nor a strict cancellation-latency guarantee.
-
-Tests use private on-disk `t.TempDir()` databases, avoiding `:memory:` pooling traps,
-with database closure before directory cleanup and barriers instead of ordering sleeps.
-Transactional `CREATE TABLE IF NOT EXISTS` initializes new files; it does not upgrade
-old schemas or provide versioned migrations. Use a fresh file for another schema.
-
-## Behavior checked by the suite
-
-Run the module commands above; use `-run <TestName> -v` to focus on a named case.
-The actual assertions, rather than a second copy of the test code, live in:
-
-- [Domain tests](internal/core/domain/user_test.go): normalization, blank/101-character
-  names, NUL and invalid address syntax.
-- [Repository tests](internal/adapter/out/persistence/sqlite/repository/user_test.go):
-  user/audit commit and read; trigger-rejected second write and retry; duplicate-write
-  rollback then ordinary reuse of the same adapter; eight concurrent creates with
-  one winner plus a direct SQL uniqueness violation; cancellation between writes and
-  after the last write; same-context read-own-writes; expired/foreign scopes; joined
-  nested runners and swallowed joined errors;
-  concurrent ordinary-call isolation; panic and commit-failure cleanup; foreign keys
-  and retained driver causes. Counts are checked with a live context after rollback.
-- [HTTP tests](internal/adapter/in/http/router_test.go): real router/service/SQLite
-  success and read, Location, invalid bodies, duplicates, missing IDs and safe 500
-  after trigger rejection. In-process tests do not exercise OS-signal shutdown.
-
-## Deliberate limits
-
-This is local transaction/request-path evidence, not production readiness:
-
-- SQLite does not prove Chi middleware, generated Ent binding, PostgreSQL isolation,
-  constraint classification or migrations. Run the actual selected adapters.
-- One-connection application concurrency does not prove multi-process contention,
-  crash durability, restore, load capacity, bounded driver cancellation or availability.
-- A local audit is not an event publisher or tamper-proof security log. No outbox,
-  broker/provider correctness, retries, idempotency or distributed exactly-once claim.
-- No production authn/authz/tenancy, TLS, CORS, rate limiting, privacy or deployment
-  guarantee: anyone who reaches this server can access its user data.
-- Tests alone do not prove the running process or signal handling. Exercise the
-  built binary and HTTP walkthrough separately.
-
-Adopt additional mechanisms only for real requirements, using
-[testing](../../references/go/testing-and-evolution.md) and
-[security/operations](../../references/go/security-and-operations.md) for matching
-failure and operational evidence.
+- [source-tree.md](../../references/go/source-tree.md): the layout this module follows.
+- [errors.md](../../references/go/errors.md) and [logging.md](../../references/go/logging.md).
+- [persistence.md](../../references/go/persistence.md): migrations, providers and repositories.
+- [transactions.md](../../references/go/transactions.md) and the runner in
+  [database-sql.md](../../references/go/when/database-sql.md).
+- [testing.md](../../references/go/testing.md): what each test checks.

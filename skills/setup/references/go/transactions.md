@@ -32,6 +32,16 @@ type Transactor interface {
   outermost `WithinTransaction` returns nil or, when committed changes must emit events, goes
   through the outbox ([responsibilities.md](responsibilities.md)).
 
+Wrong, as this `CreateUser` returns `created` with `err` unchecked; when the audit insert fails,
+the user insert rolls back, yet the caller still receives that user:
+
+```go
+err = s.transactor.WithinTransaction(ctx, func(txCtx context.Context) error {
+    // inserts the user into created, then its audit record
+})
+return created, err
+```
+
 ## Joining and commit
 
 Called with a live `txCtx`, `WithinTransaction` joins that transaction instead of opening another,
