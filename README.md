@@ -230,10 +230,11 @@ broker delivery, or every recipe in the reference.
 
 ## Hooks
 
-Provides four Claude Code/Codex Node.js hooks (Node 18+) and an OMP-native ESM adapter for the same session bootstraps and pre-tool guards, all with no npm dependencies. Claude Code and Codex use `hooks/hooks.json`; OMP discovers its native adapter directly.
+Provides five Claude Code/Codex Node.js hooks (Node 18+) and an OMP-native ESM adapter for the same session bootstraps and pre-tool guards, all with no npm dependencies. Claude Code and Codex use `hooks/hooks.json`; OMP discovers its native adapter directly.
 
 - **`session-start-harness.js`** — injects `using-harness-flow` on new session, resume, clear, and compaction.
 - **`session-start-caveman.js`** — pre-activates `caveman` mode (token-efficient terse responses) on every session boundary. Disable mid-session with "stop caveman" / "normal mode", or for every session with `HARNESS_FLOW_CAVEMAN_OFF=1`.
+- **`session-start-adhd.js`** — pre-activates `i-have-adhd` mode (output shaped for a reader with ADHD: next action first, numbered steps, restated state) on every session boundary. Disable mid-session with "stop adhd mode" / "normal mode", or for every session with `HARNESS_FLOW_ADHD_OFF=1`.
 - **`pre-bash-commands.js`** — PreToolUse(Bash) destructive-action and cloud-CLI guard. Blocks: `--no-verify`, `rm -rf` of `/`/`~`/`$HOME`/`.`, pipe-to-shell (`curl|wget|fetch ... | sh|bash|...`), and `gcloud`/`aws` CLI calls (user authorization required).
 - **`pre-secrets.js`** — blocks access to secret paths from Read/Edit/Write/MultiEdit/Bash and Codex `apply_patch`.
 - **`hooks/pre/harness-flow.js`** — OMP native adapter that imports the existing guard matchers and runs the unchanged SessionStart scripts in child processes. Session bootstraps apply only to the main agent; pre-tool guards also protect subagent calls.
@@ -244,7 +245,7 @@ The existing Claude Code/Codex hooks stay unchanged. OMP directly imports `match
 
 The original guard limitations remain unchanged: string-based matching does not expand Bash quoting or ANSI-C escapes, normalize Windows separators, or resolve wildcard expressions to secret paths. References using those forms, including ANSI-C NUL escapes, can evade detection.
 
-On OMP, `session_start` and `session_switch` (`new`) inject the same `using-harness-flow` and `caveman` skill content as the command hooks. A `resume` defers injection until `before_agent_start`, after OMP restores the session's message snapshot. `session_compact` restores both after compaction. OMP `/clear` emits no lifecycle event, so the adapter detects its persisted `reset_boundary` and restores both before the next agent turn. Resume and `/clear` injections remain pending until persisted, allowing abandoned prompts to retry. Ordinary prompts do not reactivate caveman after "stop caveman" / "normal mode"; a new session boundary does.
+On OMP, `session_start` and `session_switch` (`new`) inject the same `using-harness-flow`, `caveman`, and `i-have-adhd` skill content as the command hooks. A `resume` defers injection until `before_agent_start`, after OMP restores the session's message snapshot. `session_compact` restores all three after compaction. OMP `/clear` emits no lifecycle event, so the adapter detects its persisted `reset_boundary` and restores all three before the next agent turn. Resume and `/clear` injections remain pending until persisted, allowing abandoned prompts to retry. Ordinary prompts do not reactivate caveman or i-have-adhd after "stop caveman" / "stop adhd mode" / "normal mode"; a new session boundary does.
 
 OMP uses the same secret rules and allowlist as the command hooks. Explicit references such as `.env` and `**/.env` are checked, while ordinary discovery such as `**/*.js`, `**/*.json`, and `src/**/*` is allowed.
 
@@ -253,6 +254,8 @@ The adapter checks the path fields supplied by OMP's `tool_call` event, includin
 `HARNESS_FLOW_HOOKS_OFF=1` disables the command guards and all OMP-native handlers, including workflow bootstrapping. The Claude Code/Codex SessionStart scripts do not honor this variable.
 
 `HARNESS_FLOW_CAVEMAN_OFF=1` stops only the caveman injection, on Claude Code, Codex, and OMP. The `using-harness-flow` bootstrap and the command guards stay active, and `/caveman` still works on request.
+
+`HARNESS_FLOW_ADHD_OFF=1` stops only the `i-have-adhd` injection, on Claude Code, Codex, and OMP. The other bootstraps and the command guards stay active, and `/i-have-adhd` still works on request.
 
 ---
 
@@ -275,7 +278,7 @@ omp plugin marketplace add wonjinsin/harness-flow
 omp plugin install harness-flow@harness-flow
 ```
 
-OMP discovers the skills and `hooks/pre/harness-flow.js`. Session bootstraps apply only to the main agent; review sub-agents receive their explicit task briefs. OMP does not load Claude/Codex `hooks/hooks.json`; its native adapter supplies session bootstraps and guards without modifying the four command hooks.
+OMP discovers the skills and `hooks/pre/harness-flow.js`. Session bootstraps apply only to the main agent; review sub-agents receive their explicit task briefs. OMP does not load Claude/Codex `hooks/hooks.json`; its native adapter supplies session bootstraps and guards without modifying the five command hooks.
 
 Marketplace installation fetches the repository's default branch. To test a branch before merging it, run `omp --plugin-dir "$PWD"` from that branch's checkout instead; this loads its native hooks without changing the installed plugin.
 
@@ -288,7 +291,7 @@ This repo exposes itself as a single-plugin marketplace via `.claude-plugin/mark
 /plugin install harness-flow@harness-flow
 ```
 
-Once installed, `hooks/hooks.json` is loaded automatically — all four hook scripts activate.
+Once installed, `hooks/hooks.json` is loaded automatically — all five hook scripts activate.
 
 ### B) Copy-paste mode — drop the repo into `.claude/`
 
@@ -320,7 +323,8 @@ Global (`~/.claude/settings.json`):
         "matcher": "startup|resume|clear|compact",
         "hooks": [
           { "type": "command", "command": "$HOME/.claude/harness-flow/hooks/session-start-harness.js" },
-          { "type": "command", "command": "$HOME/.claude/harness-flow/hooks/session-start-caveman.js" }
+          { "type": "command", "command": "$HOME/.claude/harness-flow/hooks/session-start-caveman.js" },
+          { "type": "command", "command": "$HOME/.claude/harness-flow/hooks/session-start-adhd.js" }
         ]
       }
     ],
@@ -352,7 +356,8 @@ Project-local (`<project>/.claude/settings.json`) — use `$CLAUDE_PROJECT_DIR`,
         "matcher": "startup|resume|clear|compact",
         "hooks": [
           { "type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/harness-flow/hooks/session-start-harness.js" },
-          { "type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/harness-flow/hooks/session-start-caveman.js" }
+          { "type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/harness-flow/hooks/session-start-caveman.js" },
+          { "type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/harness-flow/hooks/session-start-adhd.js" }
         ]
       }
     ],
@@ -407,6 +412,7 @@ Project-local (`<project>/.claude/settings.json`) — use `$CLAUDE_PROJECT_DIR`,
 - **writing-skills** — create, edit, and verify skills through evidence-based evaluations; revise owning rules in place, merge overlap and remove superseded sections instead of appending overrides. Skill-only work goes here directly, even with an approved spec, plan, or brief.
 - **llm-md-revise** — filters session learnings into a user-approved batch for the repository's canonical project instructions
 - **caveman** — ultra-compressed "caveman" response mode for token efficiency (pre-activated via `session-start-caveman.js`)
+- **i-have-adhd** — output shaped for a reader with ADHD: next action first, numbered steps, restated state, no tangents (pre-activated via `session-start-adhd.js`)
 
 ---
 
@@ -419,6 +425,7 @@ copyright notices and the full license text are consolidated in
 - [obra/superpowers](https://github.com/obra/superpowers) (MIT, © 2025 Jesse Vincent) — base for `brainstorming`, `implement`, `systematic-debugging`, `test-driven-development`, `using-harness-flow`, `writing-plans`.
 - [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, © 2026 Matt Pocock) — `brainstorming` incorporates ideas from `grill-me`, `writing-plans` from `to-tickets`, and `requesting-code-review` from `code-review`.
 - [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) (MIT, © 2026 Julius Brussee) — base for `caveman`.
+- [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) (MIT, © 2026 Ayoub Ghriss) — `i-have-adhd` keeps the original body; only the frontmatter is adapted.
 
 The `llm-md-revise` skill is original to this repository and is not derived from any upstream work.
 

@@ -53,7 +53,7 @@ instead of brainstorming.
 
 ## Hooks (Claude Code + Codex + OMP)
 
-Claude Code and Codex share four CommonJS hooks (2 SessionStart + 2 PreToolUse guards) registered in `hooks/hooks.json` via `${CLAUDE_PLUGIN_ROOT}`. They require Node.js 18+ and have zero npm dependencies. OMP discovers one native ESM adapter. `HARNESS_FLOW_HOOKS_OFF=1` disables the command guards and OMP-native handlers, not the Claude Code/Codex SessionStart scripts. `HARNESS_FLOW_CAVEMAN_OFF=1` stops only the caveman injection, on every harness.
+Claude Code and Codex share five CommonJS hooks (3 SessionStart + 2 PreToolUse guards) registered in `hooks/hooks.json` via `${CLAUDE_PLUGIN_ROOT}`. They require Node.js 18+ and have zero npm dependencies. OMP discovers one native ESM adapter. `HARNESS_FLOW_HOOKS_OFF=1` disables the command guards and OMP-native handlers, not the Claude Code/Codex SessionStart scripts. `HARNESS_FLOW_CAVEMAN_OFF=1` stops only the caveman injection, and `HARNESS_FLOW_ADHD_OFF=1` only the i-have-adhd injection, on every harness.
 
 Hooks are the plugin's guard-distribution mechanism: `hooks/hooks.json` for Claude Code/Codex and `hooks/pre/harness-flow.js` for OMP. Plugins cannot ship Claude `permissions.allow/deny/ask` rules (plugin `settings.json` supports only `agent` and `subagentStatusLine` — code.claude.com/docs/en/plugins-reference). Do not propose moving plugin guards to permissions; user settings may add declarative denies as a complementary layer.
 
@@ -68,6 +68,12 @@ Smoke test: `CLAUDE_PLUGIN_ROOT="$(pwd)" node hooks/session-start-harness.js`
 Reads `skills/caveman/SKILL.md` and emits it as `additionalContext` wrapped in `<EXTREMELY_IMPORTANT>` tags, mirroring `session-start-harness.js`. Pre-activates caveman mode (token-efficient terse responses) at every session boundary. User can disable mid-session with "stop caveman" / "normal mode", or for every session with `HARNESS_FLOW_CAVEMAN_OFF=1`, which emits an empty `additionalContext` (the OMP adapter parses this script's stdout, so it must stay valid JSON). Matcher: `startup|resume|clear|compact`.
 
 Smoke test: `CLAUDE_PLUGIN_ROOT="$(pwd)" node hooks/session-start-caveman.js`
+
+### `hooks/session-start-adhd.js` — SessionStart
+
+Reads `skills/i-have-adhd/SKILL.md` and emits it as `additionalContext` wrapped in `<EXTREMELY_IMPORTANT>` tags, mirroring `session-start-caveman.js`. Pre-activates i-have-adhd mode (output shaped for a reader with ADHD) at every session boundary. User can disable mid-session with "stop adhd mode" / "normal mode", or for every session with `HARNESS_FLOW_ADHD_OFF=1`, which emits an empty `additionalContext` (the OMP adapter parses this script's stdout, so it must stay valid JSON). The skill body is kept verbatim from upstream; only its frontmatter is adapted. Matcher: `startup|resume|clear|compact`.
+
+Smoke test: `CLAUDE_PLUGIN_ROOT="$(pwd)" node hooks/session-start-adhd.js`
 
 ### `hooks/pre-bash-commands.js` — PreToolUse(Bash)
 
@@ -164,7 +170,7 @@ Skills produce artifacts lazily inside the current checkout:
 
 ## Licensing
 
-Several skills are derived/adapted from prior MIT-licensed work (superpowers, mattpocock/skills, caveman); the repo also studies other harnesses for the comparison. All upstream copyright notices are consolidated in `design/reference/THIRD-PARTY-LICENSES.md` (there are no per-skill `NOTICE` files).
+Several skills are derived/adapted from prior MIT-licensed work (superpowers, mattpocock/skills, caveman, i-have-adhd); the repo also studies other harnesses for the comparison. All upstream copyright notices are consolidated in `design/reference/THIRD-PARTY-LICENSES.md` (there are no per-skill `NOTICE` files).
 
 ## See Also
 

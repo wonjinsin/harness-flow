@@ -55,6 +55,23 @@ test('SessionStart covers Codex resume and Windows hook commands', () => {
   assert.match(hooks, /commandWindows/);
 });
 
+test('every registered SessionStart hook is a directly executable script', () => {
+  const { SessionStart } = JSON.parse(read('hooks/hooks.json')).hooks;
+  const scripts = SessionStart.flatMap((group) => group.hooks)
+    .map((hook) => hook.command.match(/hooks\/([\w-]+\.js)/)[1]);
+  assert.deepEqual(scripts, [
+    'session-start-harness.js',
+    'session-start-caveman.js',
+    'session-start-adhd.js',
+  ]);
+  for (const script of scripts) {
+    assert.match(read(`hooks/${script}`), /^#!\/usr\/bin\/env node\n/, script);
+    if (process.platform !== 'win32') {
+      assert.ok(fs.statSync(path.join(ROOT, 'hooks', script)).mode & 0o111, `${script} is executable`);
+    }
+  }
+});
+
 test('planning hands approved work to implement without leaking review internals', () => {
   const plans = read('skills/writing-plans/SKILL.md');
   const reviews = read('skills/requesting-code-review/SKILL.md');

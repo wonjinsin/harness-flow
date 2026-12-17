@@ -10,6 +10,7 @@ All projects listed are under the **MIT License**. The copyright notices are:
 - **obra/superpowers** — Copyright (c) 2025 Jesse Vincent — https://github.com/obra/superpowers
 - **mattpocock/skills** — Copyright (c) 2026 Matt Pocock — https://github.com/mattpocock/skills
 - **JuliusBrussee/caveman** — Copyright (c) 2026 Julius Brussee — https://github.com/JuliusBrussee/caveman
+- **ayghri/i-have-adhd** — Copyright (c) 2026 Ayoub Ghriss — https://github.com/ayghri/i-have-adhd
 - **archon** — Copyright (c) 2025-2026 Cole Medin — https://github.com/coleam00/Archon
 - **everything-claude-code** — Copyright (c) 2026 Affaan Mustafa — https://github.com/affaan-m/everything-claude-code
 - **get-shit-done** — Copyright (c) 2025 Lex Christopherson — https://github.com/gsd-build/get-shit-done

@@ -7,8 +7,9 @@ const { pathToFileURL } = require('node:url');
 
 const HOOK_PATH = path.join(__dirname, '..', '..', 'hooks', 'pre', 'harness-flow.js');
 
-// A developer who turned caveman off must still be able to run the default-behavior tests.
+// A developer who turned caveman or ADHD mode off must still be able to run the default-behavior tests.
 delete process.env.HARNESS_FLOW_CAVEMAN_OFF;
+delete process.env.HARNESS_FLOW_ADHD_OFF;
 
 async function createSession() {
   const { default: register } = await import(pathToFileURL(HOOK_PATH).href);
@@ -123,5 +124,28 @@ test('HARNESS_FLOW_CAVEMAN_OFF=1 keeps the harness bootstrap on OMP', async () =
     assert.doesNotMatch(session.messages[0].content, /caveman/i);
   } finally {
     delete process.env.HARNESS_FLOW_CAVEMAN_OFF;
+  }
+});
+
+test('OMP injects the harness, caveman, and ADHD bootstraps by default', async () => {
+  const session = await createSession();
+  await session.emit('session_start');
+  assert.equal(session.messages.length, 1);
+  assert.match(session.messages[0].content, /using-harness-flow/);
+  assert.match(session.messages[0].content, /You have caveman mode pre-activated/);
+  assert.match(session.messages[0].content, /You have ADHD mode pre-activated/);
+});
+
+test('HARNESS_FLOW_ADHD_OFF=1 keeps the harness and caveman bootstraps on OMP', async () => {
+  process.env.HARNESS_FLOW_ADHD_OFF = '1';
+  try {
+    const session = await createSession();
+    await session.emit('session_start');
+    assert.equal(session.messages.length, 1);
+    assert.match(session.messages[0].content, /using-harness-flow/);
+    assert.match(session.messages[0].content, /You have caveman mode pre-activated/);
+    assert.doesNotMatch(session.messages[0].content, /adhd/i);
+  } finally {
+    delete process.env.HARNESS_FLOW_ADHD_OFF;
   }
 });

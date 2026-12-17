@@ -87,7 +87,7 @@ export default function registerHarnessFlowPreToolHook(pi) {
   function sessionMessage() {
     return {
       customType: sessionContextType,
-      content: commandSessionContext('harness') + '\n' + commandSessionContext('caveman'),
+      content: commandSessionContext('harness') + '\n' + commandSessionContext('caveman') + '\n' + commandSessionContext('adhd'),
       display: false,
       attribution: 'agent',
     };
