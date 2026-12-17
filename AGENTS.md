@@ -53,7 +53,7 @@ instead of brainstorming.
 
 ## Hooks (Claude Code + Codex + OMP)
 
-Claude Code and Codex share four CommonJS hooks (2 SessionStart + 2 PreToolUse guards) registered in `hooks/hooks.json` via `${CLAUDE_PLUGIN_ROOT}`. They require Node.js 18+ and have zero npm dependencies. OMP discovers one native ESM adapter. `HARNESS_FLOW_HOOKS_OFF=1` disables the command guards and OMP-native handlers, not the unchanged Claude Code/Codex SessionStart scripts.
+Claude Code and Codex share four CommonJS hooks (2 SessionStart + 2 PreToolUse guards) registered in `hooks/hooks.json` via `${CLAUDE_PLUGIN_ROOT}`. They require Node.js 18+ and have zero npm dependencies. OMP discovers one native ESM adapter. `HARNESS_FLOW_HOOKS_OFF=1` disables the command guards and OMP-native handlers, not the Claude Code/Codex SessionStart scripts. `HARNESS_FLOW_CAVEMAN_OFF=1` stops only the caveman injection, on every harness.
 
 Hooks are the plugin's guard-distribution mechanism: `hooks/hooks.json` for Claude Code/Codex and `hooks/pre/harness-flow.js` for OMP. Plugins cannot ship Claude `permissions.allow/deny/ask` rules (plugin `settings.json` supports only `agent` and `subagentStatusLine` — code.claude.com/docs/en/plugins-reference). Do not propose moving plugin guards to permissions; user settings may add declarative denies as a complementary layer.
 
@@ -65,7 +65,7 @@ Smoke test: `CLAUDE_PLUGIN_ROOT="$(pwd)" node hooks/session-start-harness.js`
 
 ### `hooks/session-start-caveman.js` — SessionStart
 
-Reads `skills/caveman/SKILL.md` and emits it as `additionalContext` wrapped in `<EXTREMELY_IMPORTANT>` tags, mirroring `session-start-harness.js`. Pre-activates caveman mode (token-efficient terse responses) at every session boundary. User can disable mid-session with "stop caveman" / "normal mode". Matcher: `startup|resume|clear|compact`.
+Reads `skills/caveman/SKILL.md` and emits it as `additionalContext` wrapped in `<EXTREMELY_IMPORTANT>` tags, mirroring `session-start-harness.js`. Pre-activates caveman mode (token-efficient terse responses) at every session boundary. User can disable mid-session with "stop caveman" / "normal mode", or for every session with `HARNESS_FLOW_CAVEMAN_OFF=1`, which emits an empty `additionalContext` (the OMP adapter parses this script's stdout, so it must stay valid JSON). Matcher: `startup|resume|clear|compact`.
 
 Smoke test: `CLAUDE_PLUGIN_ROOT="$(pwd)" node hooks/session-start-caveman.js`
 

@@ -22,6 +22,9 @@
 //
 // FAIL-OPEN: If SKILL.md cannot be read, we still emit a fallback string and exit 0.
 //            A SessionStart hook must NEVER block session creation.
+//
+// OFF SWITCH: HARNESS_FLOW_CAVEMAN_OFF=1 injects an empty context instead. The JSON
+//             is still emitted because the OMP adapter parses this script's stdout.
 // =============================================================================
 
 const fs = require('node:fs');
@@ -58,7 +61,7 @@ const sessionContext =
 const output = {
   hookSpecificOutput: {
     hookEventName: 'SessionStart',
-    additionalContext: sessionContext,
+    additionalContext: process.env.HARNESS_FLOW_CAVEMAN_OFF === '1' ? '' : sessionContext,
   },
 };
 

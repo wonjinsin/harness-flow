@@ -7,6 +7,9 @@ const { pathToFileURL } = require('node:url');
 
 const HOOK_PATH = path.join(__dirname, '..', '..', 'hooks', 'pre', 'harness-flow.js');
 
+// A developer who turned caveman off must still be able to run the default-behavior tests.
+delete process.env.HARNESS_FLOW_CAVEMAN_OFF;
+
 async function createSession() {
   const { default: register } = await import(pathToFileURL(HOOK_PATH).href);
   const handlers = new Map();
@@ -107,5 +110,18 @@ test('disabled OMP hooks do not reactivate either skill across session boundarie
   } finally {
     if (previous === undefined) delete process.env.HARNESS_FLOW_HOOKS_OFF;
     else process.env.HARNESS_FLOW_HOOKS_OFF = previous;
+  }
+});
+
+test('HARNESS_FLOW_CAVEMAN_OFF=1 keeps the harness bootstrap on OMP', async () => {
+  process.env.HARNESS_FLOW_CAVEMAN_OFF = '1';
+  try {
+    const session = await createSession();
+    await session.emit('session_start');
+    assert.equal(session.messages.length, 1);
+    assert.match(session.messages[0].content, /using-harness-flow/);
+    assert.doesNotMatch(session.messages[0].content, /caveman/i);
+  } finally {
+    delete process.env.HARNESS_FLOW_CAVEMAN_OFF;
   }
 });

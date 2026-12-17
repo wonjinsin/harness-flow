@@ -233,7 +233,7 @@ broker delivery, or every recipe in the reference.
 Provides four Claude Code/Codex Node.js hooks (Node 18+) and an OMP-native ESM adapter for the same session bootstraps and pre-tool guards, all with no npm dependencies. Claude Code and Codex use `hooks/hooks.json`; OMP discovers its native adapter directly.
 
 - **`session-start-harness.js`** — injects `using-harness-flow` on new session, resume, clear, and compaction.
-- **`session-start-caveman.js`** — pre-activates `caveman` mode (token-efficient terse responses) on every session boundary. Disable mid-session with "stop caveman" / "normal mode".
+- **`session-start-caveman.js`** — pre-activates `caveman` mode (token-efficient terse responses) on every session boundary. Disable mid-session with "stop caveman" / "normal mode", or for every session with `HARNESS_FLOW_CAVEMAN_OFF=1`.
 - **`pre-bash-commands.js`** — PreToolUse(Bash) destructive-action and cloud-CLI guard. Blocks: `--no-verify`, `rm -rf` of `/`/`~`/`$HOME`/`.`, pipe-to-shell (`curl|wget|fetch ... | sh|bash|...`), and `gcloud`/`aws` CLI calls (user authorization required).
 - **`pre-secrets.js`** — blocks access to secret paths from Read/Edit/Write/MultiEdit/Bash and Codex `apply_patch`.
 - **`hooks/pre/harness-flow.js`** — OMP native adapter that imports the existing guard matchers and runs the unchanged SessionStart scripts in child processes. Session bootstraps apply only to the main agent; pre-tool guards also protect subagent calls.
@@ -250,7 +250,9 @@ OMP uses the same secret rules and allowlist as the command hooks. Explicit refe
 
 The adapter checks the path fields supplied by OMP's `tool_call` event, including `path` / `paths` and structured edit move destinations. Edit and patch payloads use the command guard's existing token scan, so a secret reference in patch content can also block an otherwise safe edit. The adapter does not parse edit headers, split path-list strings, strip read selectors or queries, decode URIs, or resolve archive members. Encoded targets such as `local://%2Eenv`, selected paths such as `.aws/credentials:1-20`, delimited path lists, and quoted edit destinations can therefore evade detection. This intentionally favors a minimal port of the original guards over OMP-specific coverage; it is not a sandbox or a filter over every file returned by a broad search.
 
-`HARNESS_FLOW_HOOKS_OFF=1` disables the command guards and all OMP-native handlers, including workflow bootstrapping. The unchanged Claude Code/Codex SessionStart scripts do not honor this variable.
+`HARNESS_FLOW_HOOKS_OFF=1` disables the command guards and all OMP-native handlers, including workflow bootstrapping. The Claude Code/Codex SessionStart scripts do not honor this variable.
+
+`HARNESS_FLOW_CAVEMAN_OFF=1` stops only the caveman injection, on Claude Code, Codex, and OMP. The `using-harness-flow` bootstrap and the command guards stay active, and `/caveman` still works on request.
 
 ---
 
