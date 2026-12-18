@@ -142,7 +142,7 @@ test('legacy worktree skill is removed from the runtime workflow', () => {
   }
 });
 
-test('implementation commits verified work before review', () => {
+test('implementation tests each task and runs full verification last', () => {
   const plans = read('skills/writing-plans/SKILL.md');
   const implement = read('skills/implement/SKILL.md');
 
@@ -153,11 +153,29 @@ test('implementation commits verified work before review', () => {
   assert.match(implement, /every acceptance criterion/i);
   assert.match(implement, /verification commands and results/i);
   assert.match(implement, /when blocked[\s\S]*do not list[\s\S]*Next/i);
-  assert.match(implement, /after verification succeeds[\s\S]*Conventional Commit/i);
   assert.doesNotMatch(
     implement,
     /commit SHA|BASE_SHA|TO_SHA|APPROVED_SHA|branch|worktree|finalization/i,
   );
+});
+
+test('implementation deslops and commits each checkable unit separately', () => {
+  const implement = read('skills/implement/SKILL.md');
+  const deslop = read('skills/deslop/SKILL.md');
+  const licenses = read('design/reference/THIRD-PARTY-LICENSES.md');
+
+  assert.match(
+    implement.replace(/\s+/g, ' '),
+    /Order work as small units that each end in a state you can check, and do not advance until the current one is green\./,
+  );
+  assert.match(implement, /ordered task is one unit[\s\S]*without ordered tasks[\s\S]*split the change/i);
+  assert.match(
+    implement,
+    /`harness-flow:test-driven-development`[\s\S]*before every commit[\s\S]*load `harness-flow:deslop` again[\s\S]*uncommitted changes[\s\S]*Conventional Commit for the unit[\s\S]*after the last unit[\s\S]*full test suite once/i,
+  );
+  assert.match(deslop, /^description: Use when /m);
+  assert.match(deslop, /Check the diff against main and remove AI-generated slop/);
+  assert.match(licenses, /cursor-team-kit[^\n]*Copyright \(c\) 2026 Cursor/);
 });
 
 test('callers normalize settled work before handing it to implement', () => {

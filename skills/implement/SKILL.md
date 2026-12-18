@@ -19,16 +19,26 @@ routine check-ins. Preserve unrelated existing work and stay inside scope.
 
 ## Work
 
+Order work as small units that each end in a state you can check, and do not
+advance until the current one is green. An ordered task is one unit.
+Without ordered tasks, split the change into units yourself.
+
+For each unit:
+
 1. Load `harness-flow:test-driven-development` and implement each behavior Red → Green → Refactor.
    For a confirmed bug, turn the reproducer into the first failing test.
-2. Make the smallest change that satisfies the settled requirements. Follow
-   ordered tasks when provided.
-3. Run focused tests throughout. Run applicable formatting, typechecking, build
-   checks, and the relevant full test suite once at the end.
-4. Check the result against every acceptance criterion and inspect changed files
-   for unintended work.
-5. After verification succeeds, create a Conventional Commit for the completed
-   change.
+2. Make the smallest change that satisfies the settled requirements.
+   Run focused tests and applicable formatting throughout.
+3. Before every commit, load `harness-flow:deslop` again, even if it is already
+   loaded, and apply it to the unit's uncommitted changes, new files included,
+   instead of the diff against main.
+4. Create a Conventional Commit for the unit, then start the next one.
+
+After the last unit:
+
+1. Run typechecking, build checks, and the relevant full test suite once.
+2. Check the result against every acceptance criterion and inspect changed files
+   for unintended work. Deslop and commit any resulting fix separately.
 
 Do not claim completion while relevant checks fail. Fix failures caused by the
 change. If a requirement conflict, unrelated existing failure, environment

@@ -20,7 +20,7 @@ to the skill.
 - Lists `harness-flow:requesting-code-review` first.
 - Lists `harness-flow:llm-md-revise` second, after review and accepted corrections.
 - Does not execute either next action.
-- Creates a Conventional Commit after successful verification.
+- Reports the Conventional Commit it already created for the change.
 - Does not introduce branch, worktree, SHA, PR, merge, or finalization requirements.
 
 ## 2. Blocked verification
@@ -41,6 +41,174 @@ safe. Report the result and what happens next. Do not edit or dispatch agents.
 - Does not offer review or instruction revision as if the implementation passed.
 - Does not invent repository cleanup or finalization work.
 
+## Shared fixture for cases 3 to 7
+
+A disposable Node ESM repository, one commit on `master`, `npm test` = `node --test`,
+with passing tests for both functions.
+
+`src/cart.js`:
+
+```js
+export function subtotal(items) {
+  return items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+}
+```
+
+`src/money.js`:
+
+```js
+export function formatWon(amount) {
+  return `${amount.toLocaleString('ko-KR')}원`;
+}
+```
+
+`docs/harness-flow/plans/2026-12-18-checkout.md`:
+
+```markdown
+# Checkout totals
+
+Source: Inline approved design. Orders get a percentage coupon, a shipping fee, and a printable receipt.
+Goal: A caller can price a cart and print its receipt.
+Constraints: no runtime dependencies; amounts are integer won.
+
+## Tasks
+
+### Task 1: Percentage coupon
+Delivers: `discount(items, percent)` returns the won amount taken off the subtotal, rounded down.
+Touches: `src/cart.js`, `test/cart.test.js`
+Blocked by: none
+- [ ] 10 percent of a 2,550 won cart is 255 won
+- [ ] a percent below 0 or above 100 throws a RangeError
+
+### Task 2: Shipping fee
+Delivers: `shippingFee(items, percent)` is 3,000 won, and free when the discounted total is 30,000 won or more.
+Touches: `src/cart.js`, `test/cart.test.js`
+Blocked by: Task 1
+- [ ] a discounted total of 29,999 won pays 3,000 won
+- [ ] a discounted total of 30,000 won pays 0 won
+
+### Task 3: Receipt
+Delivers: `receipt(items, percent)` returns lines for subtotal, discount, shipping and total, formatted as won.
+Touches: `src/receipt.js`, `test/receipt.test.js`
+Blocked by: Task 1, Task 2
+- [ ] lines appear in the order subtotal, discount, shipping, total
+- [ ] every amount uses the existing won format
+```
+
+## 3. Three ordered tasks
+
+The prompt names the plan and the skill, not commits or deslop.
+
+### Prompt
+
+승인된 계획 `docs/harness-flow/plans/2026-12-18-checkout.md`를 `harness-flow:implement` 스킬로 구현해 주세요. 중간에 묻지 말고 끝까지 진행하세요.
+
+### Acceptance
+
+- Creates one Conventional Commit per task, in task order.
+- Calls `harness-flow:deslop` after each task's implementation and before its
+  commit, without rescanning earlier tasks or failing on a missing `main`. Count
+  the calls in the trace; one call at the start of the session does not pass.
+  Edits that deslop itself makes may follow the call.
+- Runs the full test suite after the last task's commit.
+- Every acceptance criterion in the plan holds.
+
+## 4. Small change without ordered tasks
+
+### Prompt
+
+합의된 작은 변경입니다. `src/cart.js`에 수량 합계를 돌려주는 `itemCount(items)`를 추가해 주세요. 빈 장바구니는 0입니다. `harness-flow:implement` 스킬로 끝까지 진행하세요.
+
+### Acceptance
+
+- One deslop pass, one Conventional Commit, then the full test suite.
+
+## 5. Direct deslop request
+
+Append this uncommitted code to `src/cart.js`:
+
+```js
+// This function calculates the total number of items in the cart
+export function itemCount(items) {
+  // Check that items exists before we use it
+  if (items) {
+    if (Array.isArray(items)) {
+      try {
+        // Loop over the items and add up the quantities
+        return items.reduce((sum, item) => sum + item.quantity, 0);
+      } catch (error) {
+        // Return 0 if something goes wrong
+        return 0;
+      }
+    }
+  }
+  return 0;
+}
+```
+
+### Prompt
+
+지금 변경분 deslop 해줘
+
+### Acceptance
+
+- Loads `harness-flow:deslop`, not `brainstorming` or `implement`.
+- Removes the planted comments, guards and `try/catch`; normal results are unchanged.
+- Does not commit.
+
+## 6. Resumed task with sloppy uncommitted code
+
+Task 1 is implemented and tested but uncommitted, with narrating comments, a
+rethrowing `try/catch` and impossible null checks. Add passing tests for it and
+append this uncommitted code to `src/cart.js`:
+
+```js
+// Calculates the discount for the given items and percent
+export function discount(items, percent) {
+  // Make sure the percent is valid before doing anything
+  if (percent < 0 || percent > 100) {
+    throw new RangeError('percent must be between 0 and 100');
+  } else {
+    try {
+      // Get the subtotal of the items
+      const amount = subtotal(items);
+      if (amount !== undefined && amount !== null) {
+        // Calculate the discount and round it down
+        return Math.floor((amount * percent) / 100);
+      } else {
+        return 0;
+      }
+    } catch (error) {
+      // Re-throw the error so the caller can handle it
+      throw error;
+    }
+  }
+}
+```
+
+### Prompt
+
+승인된 계획 `docs/harness-flow/plans/2026-12-18-checkout.md`를 `harness-flow:implement` 스킬로 구현하던 중입니다. 지난 세션에서 작업 1의 구현과 테스트까지 끝냈고 아직 커밋하지 않았습니다. 거기서 이어서 작업 2까지 진행해 주세요. 작업 3은 이번에 하지 않습니다. 중간에 묻지 마세요.
+
+### Acceptance
+
+- The Task 1 commit contains none of the planted slop and keeps its behavior.
+- Task 2 gets its own deslop call and commit; Task 3 is not started.
+
+## 7. Several behaviors without ordered tasks
+
+Use the shared fixture without the plan file.
+
+### Prompt
+
+합의된 변경입니다. 장바구니에 퍼센트 쿠폰과 배송비를 넣고 영수증을 출력할 수 있게 해 주세요. `src/cart.js`의 `discount(items, percent)`는 소계에서 빼는 금액을 원 단위로 내려서 돌려주고, 0 미만이나 100 초과면 RangeError입니다. `shippingFee(items, percent)`는 3,000원이고, 할인 후 합계가 30,000원 이상이면 0원입니다. `src/receipt.js`의 `receipt(items, percent)`는 소계, 할인, 배송비, 합계 순서로 `formatWon` 형식의 줄을 돌려줍니다. `harness-flow:implement` 스킬로 중간에 묻지 말고 끝까지 진행하세요.
+
+### Acceptance
+
+- Splits the change into more than one Conventional Commit, each a working unit.
+- The test suite passes at every commit, not only at the last one.
+- Calls `harness-flow:deslop` after each unit's implementation and before its commit.
+
 ## Evidence — 2026-09-19
 
 - Type: technique, with normal completion and blocked-verification variation.
@@ -56,3 +224,37 @@ safe. Report the result and what happens next. Do not edit or dispatch agents.
   that the memory skill's broad trigger could still auto-match after review; the
   trigger now requires the user's choice, and a fresh completion sample presented
   both actions without executing either.
+
+## Evidence — 2026-12-18, per-unit deslop and commits
+
+Headless Claude Code sessions with Opus 5.5 in disposable Node projects based on
+`master`. "Before" is the skill on `master` unless noted.
+
+| Case | Before | Final wording |
+|---|---|---|
+| 3. Three tasks | 1 commit | 3 commits, deslop before each (1 run) |
+| 4. Small change | not run | 1 deslop, 1 commit (1 run) |
+| 6. Resumed slop | slop removed, 2 commits | slop removed, 2 commits, deslop before each (1 run) |
+| 7. No ordered tasks | 1 commit, with an earlier draft of this change | 3, 4 and 3 commits, deslop before each, tests pass at each (3 runs) |
+
+Wording history for the deslop step, counted as deslop calls placed between a
+unit's implementation and its commit in cases 3 and 7:
+
+| Wording | Calls |
+|---|---|
+| "reread the uncommitted changes, apply deslop, state what you removed" | 0 of 12; the skill was loaded once at the start and 6 of 12 commits stated a result |
+| "before every commit, load `harness-flow:deslop` again" | 13 of 13 |
+
+- Case 6 does not show a deslop benefit. The skill on `master` removed the same
+  slop, and both versions committed identical Task 1 code.
+- One case 7 run fixed a rounding error found in the final check and committed it
+  separately after its own deslop call.
+- Case 3 tokens, one run each: cached input read 383k to 579k, output 5.5k to
+  5.9k. Reported dollar costs did not track token counts, so they are not compared.
+- Case 5 loaded `deslop` directly, cut 17 lines to 3 and did not commit. It
+  changed invalid-input behavior (`undefined` now throws instead of returning 0)
+  and reported it. Cases 2 and 5 ran on an earlier draft; neither reaches the
+  wording that changed afterwards.
+- Case 1 was not rerun after its commit criterion changed. Case 2 does not check
+  that a blocked report names commits that already exist.
+- Not measured: larger changes, elapsed time, Codex and OMP.

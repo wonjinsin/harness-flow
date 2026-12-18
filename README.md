@@ -13,7 +13,7 @@
 ### How it solves them
 
 - Agrees the approach through dialogue before coding — a spec (then a plan) only when the work is large enough, with no forced spec gate
-- Keeps `implement` focused on settled scope, TDD, relevant verification, acceptance criteria, and a Conventional Commit
+- Keeps `implement` focused on settled scope: TDD, a `deslop` pass, and a Conventional Commit per small checkable unit, then full verification and acceptance criteria at the end
 - Suggests two separate next actions after implementation: `requesting-code-review`, then `llm-md-revise`
 
 ### Who it's for
@@ -53,7 +53,8 @@ flowchart LR
         direction LR
         IMPL(["implement"])
         TDD(["test-driven-development"])
-        IMPL --> TDD --> IMPL
+        DESLOP(["deslop"])
+        IMPL --> TDD --> DESLOP -- "commit per unit" --> IMPL
     end
 
     subgraph NEXT [suggested next actions]
@@ -84,7 +85,7 @@ flowchart LR
 
     class REQ,UHF entry
     class BS,SPEC,WP design
-    class TDD,IMPL build
+    class TDD,IMPL,DESLOP build
     class REVIEW,LMR ship
     class SD debug
 
@@ -99,8 +100,9 @@ flowchart LR
 
 3. **writing-plans** — decomposes an approved spec, an approved inline design, or a confirmed bug-fix brief with an explicit plan request into bite-sized, tracer-bullet TDD tasks (`### Task N` with Delivers / Touches / Blocked by / acceptance), preserving the human-approval gate. The plan header's `Source` contains the actual spec path, agreed decisions, or a durable summary of confirmed bug evidence and its correction; every source requirement maps to a task's `Delivers` or an acceptance criterion. Output: `docs/harness-flow/plans/YYYY-MM-DD-<feature>.md`.
 
-4. **implement** — accepts an agreed brief, approved plan, or confirmed bug-fix brief as one settled input. It implements the smallest in-scope change with TDD, runs focused checks during the work and relevant full verification at the end, checks every acceptance criterion, and commits the verified change.
+4. **implement** — accepts an agreed brief, approved plan, or confirmed bug-fix brief as one settled input. It works in small checkable units: a plan task is one unit, and without a plan it splits the change itself. For each unit it implements the smallest in-scope change with TDD, runs `deslop`, and commits. After the last unit it runs the relevant full verification once and checks every acceptance criterion.
    - 4-1. **test-driven-development** — sub-skill each implementer follows. Forces the order Red → confirm fail → Green → confirm pass → Refactor.
+   - 4-2. **deslop** — removes AI-generated slop from the unit's uncommitted changes before each commit.
    - **Next 1: requesting-code-review** — reviews the merge-base diff from a user-supplied fixed point to `HEAD` with parallel Standards and Spec axes, or Standards alone when no spec exists.
    - **Next 2: llm-md-revise** — after review and accepted corrections, proposes durable project-instruction updates for user approval.
 
@@ -393,7 +395,8 @@ Project-local (`<project>/.claude/settings.json`) — use `$CLAUDE_PROJECT_DIR`,
 
 - **brainstorming** — Socratic design refinement, spec document generation
 - **writing-plans** — task-level implementation plan generation
-- **implement** — settled-work executor: inline TDD, relevant verification, acceptance checking, a Conventional Commit, and ordered next-action suggestions
+- **implement** — settled-work executor: inline TDD, deslop, and a Conventional Commit per small checkable unit, then full verification, acceptance checking, and ordered next-action suggestions
+- **deslop** — removes AI-generated slop (needless comments, abnormal defensive code, `any` casts, deep nesting) without changing behavior; run by `implement` before each commit or on request
 - **pr-creator** — standalone GitHub pull request creation
 - **setup** — explicit adoption or refresh of a detailed project-owned architecture handbook from the shared Go blueprint, with stack-specific examples, conditional production rules, and protected local exceptions
 
@@ -427,6 +430,8 @@ copyright notices and the full license text are consolidated in
 - [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, © 2026 Matt Pocock) — `brainstorming` incorporates ideas from `grill-me`, `writing-plans` from `to-tickets`, and `requesting-code-review` from `code-review`.
 - [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) (MIT, © 2026 Julius Brussee) — base for `caveman`.
 - [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) (MIT, © 2026 Ayoub Ghriss) — `i-have-adhd` keeps the original body; only the frontmatter is adapted.
+- [cursor/plugins](https://github.com/cursor/plugins) `cursor-team-kit` (MIT, © 2026 Cursor) — `deslop` keeps the original body; only the frontmatter is adapted.
+- [cursor/plugins](https://github.com/cursor/plugins) `pstack` (MIT, © 2026 Lauren Tan) — `implement` uses its rule for ordering work as small checkable units.
 - [jha0313/skills_repo](https://github.com/jha0313/skills_repo) `pr-review-lite` (MIT, © 2026 PR Review Lite contributors) — `review-pr` adapts its signal-style comment layout.
 
 The `llm-md-revise` skill is original to this repository and is not derived from any upstream work.
