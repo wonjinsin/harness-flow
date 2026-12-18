@@ -37,7 +37,7 @@ After comparing several Claude Code harnesses ([`design/2026-05-05-comparison.md
 
 ## Skill chain — the order work flows in
 
-Routing applies the first matching rule. An approved plan or agreed small-change brief goes to `implement`, while an approved spec goes to `writing-plans`. Skill-only creation, editing, or verification takes priority over generic read-only analysis and goes directly to `writing-skills`. A bug, test failure, or unexpected behavior without a confirmed root cause goes to `systematic-debugging` first, even when the user requests an implementation plan; it proceeds to `writing-plans` or `implement` only after the root cause is confirmed. An explicit code review takes priority over generic read-only analysis and goes directly to `requesting-code-review`. Explicit specs go to `brainstorming`, non-bug implementation plans go to `writing-plans`, and other code work or codebase investigations go to `brainstorming`. General-knowledge questions stay outside the chain. Every chain skill is also independently invocable — preconditions are guards, not gates: invoked without its usual input, the skill recovers it (e.g. `writing-plans` asks the 1–2 settling questions first).
+Routing applies the first matching rule. An approved plan or agreed small-change brief goes to `implement`, while an approved spec goes to `writing-plans`. Skill-only creation, editing, or verification takes priority over generic read-only analysis and goes directly to `writing-skills`. A bug, test failure, or unexpected behavior without a confirmed root cause goes to `systematic-debugging` first, even when the user requests an implementation plan; it proceeds to `writing-plans` or `implement` only after the root cause is confirmed. An explicit code review takes priority over generic read-only analysis and goes directly to `requesting-code-review`; a GitHub pull request named by number or URL goes to `review-pr` instead. Explicit specs go to `brainstorming`, non-bug implementation plans go to `writing-plans`, and other code work or codebase investigations go to `brainstorming`. General-knowledge questions stay outside the chain. Every chain skill is also independently invocable — preconditions are guards, not gates: invoked without its usual input, the skill recovers it (e.g. `writing-plans` asks the 1–2 settling questions first).
 
 ```mermaid
 flowchart LR
@@ -401,6 +401,7 @@ Project-local (`<project>/.claude/settings.json`) — use `$CLAUDE_PROJECT_DIR`,
 
 - **test-driven-development** — enforces the Red-Green-Refactor cycle (includes testing-anti-patterns reference)
 - **requesting-code-review** — parallel Standards and Spec review of the merge-base diff from a user-supplied fixed point to `HEAD`, reported side by side
+- **review-pr** — reviews a GitHub pull request named by number or URL in a fresh, restricted `claude` session that receives only the scope; the script computes the 🟢🟠🔴 signal from five rows (structure, spec, tests, PR checklist, attention) and posts the review as a PR comment only on request
 
 **Debugging**
 
@@ -426,6 +427,7 @@ copyright notices and the full license text are consolidated in
 - [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, © 2026 Matt Pocock) — `brainstorming` incorporates ideas from `grill-me`, `writing-plans` from `to-tickets`, and `requesting-code-review` from `code-review`.
 - [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) (MIT, © 2026 Julius Brussee) — base for `caveman`.
 - [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) (MIT, © 2026 Ayoub Ghriss) — `i-have-adhd` keeps the original body; only the frontmatter is adapted.
+- [jha0313/skills_repo](https://github.com/jha0313/skills_repo) `pr-review-lite` (MIT, © 2026 PR Review Lite contributors) — `review-pr` adapts its signal-style comment layout.
 
 The `llm-md-revise` skill is original to this repository and is not derived from any upstream work.
 

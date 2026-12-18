@@ -11,6 +11,7 @@ All projects listed are under the **MIT License**. The copyright notices are:
 - **mattpocock/skills** — Copyright (c) 2026 Matt Pocock — https://github.com/mattpocock/skills
 - **JuliusBrussee/caveman** — Copyright (c) 2026 Julius Brussee — https://github.com/JuliusBrussee/caveman
 - **ayghri/i-have-adhd** — Copyright (c) 2026 Ayoub Ghriss — https://github.com/ayghri/i-have-adhd
+- **PR Review Lite (jha0313/skills_repo)** — Copyright (c) 2026 PR Review Lite contributors — https://github.com/jha0313/skills_repo
 - **archon** — Copyright (c) 2025-2026 Cole Medin — https://github.com/coleam00/Archon
 - **everything-claude-code** — Copyright (c) 2026 Affaan Mustafa — https://github.com/affaan-m/everything-claude-code
 - **get-shit-done** — Copyright (c) 2025 Lex Christopherson — https://github.com/gsd-build/get-shit-done
