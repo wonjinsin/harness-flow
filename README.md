@@ -404,7 +404,7 @@ Project-local (`<project>/.claude/settings.json`) — use `$CLAUDE_PROJECT_DIR`,
 
 - **test-driven-development** — enforces the Red-Green-Refactor cycle (includes testing-anti-patterns reference)
 - **requesting-code-review** — parallel Standards and Spec review of the merge-base diff from a user-supplied fixed point to `HEAD`, reported side by side
-- **review-pr** — reviews a GitHub pull request named by number or URL in a fresh, restricted `claude` session that receives only the scope; the script computes the 🟢🟠🔴 signal from five rows (structure, spec, tests, PR checklist, attention) and posts the review as a PR comment only on request
+- **review-pr** — reviews a GitHub pull request named by number or URL with two fresh reviewers in parallel (spec: requirements, bugs, security, and tests; structure and project rules), merges their findings into one 🟢🟠🔴 comment with five rows (structure, spec, tests, work beyond the code such as docs and change records, attention), and posts it on the PR only on request
 
 **Debugging**
 
@@ -431,7 +431,8 @@ copyright notices and the full license text are consolidated in
 - [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) (MIT, © 2026 Julius Brussee) — base for `caveman`.
 - [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) (MIT, © 2026 Ayoub Ghriss) — `i-have-adhd` keeps the original body; only the frontmatter is adapted.
 - [cursor/plugins](https://github.com/cursor/plugins) `cursor-team-kit` (MIT, © 2026 Cursor) — `deslop` keeps the original body; only the frontmatter is adapted.
-- [cursor/plugins](https://github.com/cursor/plugins) `pstack` (MIT, © 2026 Lauren Tan) — `implement` uses its rule for ordering work as small checkable units.
+- [cursor/plugins](https://github.com/cursor/plugins) `pstack` (MIT, © 2026 Lauren Tan) — `implement` uses its rule for ordering work as small checkable units, and `review-pr` takes its checklists and its rules for judging findings from the rubric and the lead judgment text of `interrogate`, shortened.
+- [cursor/plugins](https://github.com/cursor/plugins) `thermos` (MIT, © 2026 Cursor) — the two reviewers of `review-pr` are based on `thermo-nuclear-review` and `thermo-nuclear-code-quality-review`, shortened.
 - [jha0313/skills_repo](https://github.com/jha0313/skills_repo) `pr-review-lite` (MIT, © 2026 PR Review Lite contributors) — `review-pr` adapts its signal-style comment layout.
 
 The `llm-md-revise` skill is original to this repository and is not derived from any upstream work.

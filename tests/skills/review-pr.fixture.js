@@ -1,9 +1,8 @@
 'use strict';
 
-// Throwaway GitHub-like setup for review-pr: a bare "origin" holding `main` and
-// `refs/pull/1/head`, a working clone, and fake `gh` / `claude` executables that
-// log every call. Fakes read their config from their own directory because the
-// script under test hands the reviewer an allowlisted environment.
+// Throwaway GitHub-like setup for the review-pr evaluations: a bare "origin" holding `main` and
+// `refs/pull/1/head`, a working clone, and a fake `gh` that logs every call and reads its config
+// from its own directory.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -225,43 +224,9 @@ function writeFakeGh(binDir, fixture, { headSequence = [fixture.headSha] } = {})
   writeExecutable(path.join(binDir, 'gh'), FAKE_GH);
 }
 
-const FAKE_CLAUDE = `#!/usr/bin/env node
-'use strict';
-const fs = require('node:fs');
-const path = require('node:path');
-
-const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'claude.json'), 'utf8'));
-const args = process.argv.slice(2);
-const cwd = process.cwd();
-const addDirs = args.flatMap((arg, i) => (arg === '--add-dir' ? [args[i + 1]] : []));
-const exists = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
-const walk = (dir, prefix) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-  const file = path.join(dir, entry.name);
-  if (entry.isDirectory()) return walk(file, prefix + entry.name + '/');
-  return [[prefix + entry.name, entry.isSymbolicLink() ? '<symlink>' : fs.readFileSync(file, 'utf8')]];
-});
-fs.appendFileSync(path.join(__dirname, 'claude.log.jsonl'), JSON.stringify({
-  args, cwd, envKeys: Object.keys(process.env).sort(),
-  hasGitDir: exists(path.join(cwd, '.git')),
-  hasSymlink: exists(path.join(cwd, 'store', 'link-out')),
-  charge: exists(path.join(cwd, 'store/payments/charge.js')) ? fs.readFileSync(path.join(cwd, 'store/payments/charge.js'), 'utf8') : null,
-  diff: exists(path.join(addDirs[0], 'diff.patch')) ? fs.readFileSync(path.join(addDirs[0], 'diff.patch'), 'utf8') : null,
-  context: addDirs.map((dir) => ({ dir, files: exists(dir) ? fs.readdirSync(dir).sort() : null })),
-  base: exists(path.join(addDirs[0], 'base')) ? Object.fromEntries(walk(path.join(addDirs[0], 'base'), '')) : null,
-}) + '\\n');
-process.stdout.write(typeof config.stdout === 'string' ? config.stdout : JSON.stringify(config.stdout));
-process.exit(config.exitCode || 0);
-`;
-
-function writeFakeClaude(binDir, { stdout, exitCode = 0 }) {
-  fs.mkdirSync(binDir, { recursive: true });
-  fs.writeFileSync(path.join(binDir, 'claude.json'), JSON.stringify({ stdout, exitCode }));
-  writeExecutable(path.join(binDir, 'claude'), FAKE_CLAUDE);
-}
-
 function readLog(file) {
   if (!fs.existsSync(file)) return [];
   return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
 }
 
-module.exports = { buildFixture, writeFakeGh, writeFakeClaude, readLog, git, PR };
+module.exports = { buildFixture, writeFakeGh, readLog, git, PR };

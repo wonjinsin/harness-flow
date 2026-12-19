@@ -159,12 +159,6 @@ Skills use harness-specific tool names only where a concrete dispatch template n
 - **Add a hook**: register Claude Code/Codex hooks in `hooks/hooks.json`; place native OMP pre/post factories under `hooks/pre/` or `hooks/post/`. Gate on `HARNESS_FLOW_HOOKS_OFF=1`, reuse shared matchers, and add unit plus harness-native smoke coverage.
 - **Add a dangerous pattern**: destructive/CLI actions go in `hooks/pre-bash-commands.js` (`PATTERNS`), secret-file access goes in `hooks/pre-secrets.js` (single `PATTERNS` array). OMP imports the same matchers. Add match + non-match cases in the matching `tests/hooks/*.test.js`.
 
-## review-pr Script Handbook
-
-Scope: `skills/review-pr/scripts/**` and `tests/review-pr/**`. Entrypoint: `rules/review-pr/index.md`.
-
-Before planning, implementing or reviewing, read the project handbook entrypoint and task-selected files. Follow the adopted path map and conditional rules; carry them into plans, acceptance checks and independent review briefs. Surface conflicts instead of silently inventing another architecture.
-
 ## Output Paths
 
 Skills produce artifacts lazily inside the current checkout:
@@ -176,7 +170,7 @@ Skills produce artifacts lazily inside the current checkout:
 
 ## Licensing
 
-Several skills are derived/adapted from prior MIT-licensed work (superpowers, mattpocock/skills, caveman, i-have-adhd, Cursor's cursor-team-kit, pstack); the repo also studies other harnesses for the comparison. All upstream copyright notices are consolidated in `design/reference/THIRD-PARTY-LICENSES.md` (there are no per-skill `NOTICE` files).
+Several skills are derived/adapted from prior MIT-licensed work (superpowers, mattpocock/skills, caveman, i-have-adhd, Cursor's cursor-team-kit and thermos, pstack); the repo also studies other harnesses for the comparison. All upstream copyright notices are consolidated in `design/reference/THIRD-PARTY-LICENSES.md` (there are no per-skill `NOTICE` files).
 
 ## See Also
 
