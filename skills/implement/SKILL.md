@@ -34,11 +34,20 @@ For each unit:
    instead of the diff against main.
 4. Create a Conventional Commit for the unit, then start the next one.
 
-After the last unit:
+After the last unit, treat everything since the commit before the first unit as
+one range. It is already committed, so name the range when you load a skill on it:
 
-1. Run typechecking, build checks, and the relevant full test suite once.
-2. Check the result against every acceptance criterion and inspect changed files
+1. Load the harness's built-in `simplify` skill on the whole range. Keep behavior
+   unchanged, rerun the focused tests, and commit its edits separately.
+2. Then load the harness's built-in `code-review` skill on the same range, once.
+   Fix the confirmed defects this change introduced, each with a failing test first,
+   then deslop and commit the fixes separately.
+3. Run typechecking, build checks, and the relevant full test suite once.
+4. Check the result against every acceptance criterion and inspect changed files
    for unintended work. Deslop and commit any resulting fix separately.
+
+When the harness has no such built-in skill, do that pass yourself over the same
+range and say so in the report.
 
 Do not claim completion while relevant checks fail. Fix failures caused by the
 change. If a requirement conflict, unrelated existing failure, environment
@@ -47,16 +56,14 @@ confident completion, stop and report the exact evidence. Return an invalidated
 root-cause hypothesis to `harness-flow:systematic-debugging` instead of layering
 on a speculative fix.
 
-When blocked, stop after reporting the evidence; do not list the `Next` actions.
+When blocked, stop after reporting the evidence; do not list the `Next` action.
 
 ## Finish
 
-Report what changed, verification commands and results, and any remaining limits.
+Report what changed, the review findings you fixed and the ones you left,
+verification commands and results, and any remaining limits.
 
 ## Next
 
-These are separate next actions, not steps owned by `implement`:
-
-1. Use `harness-flow:requesting-code-review` to review the completed change.
-2. After review and any accepted corrections, use `harness-flow:llm-md-revise` to
-   capture durable project guidance.
+This is a separate next action, not a step owned by `implement`: use
+`harness-flow:llm-md-revise` to capture durable project guidance.

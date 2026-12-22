@@ -74,12 +74,10 @@ test('every registered SessionStart hook is a directly executable script', () =>
 
 test('planning hands approved work to implement without leaking review internals', () => {
   const plans = read('skills/writing-plans/SKILL.md');
-  const reviews = read('skills/requesting-code-review/SKILL.md');
   assert.doesNotMatch(plans, /review at each group boundary/i);
   assert.match(plans, /There is no\s+group-boundary reviewer/i);
   assert.match(plans, /After the user approves[\s\S]*settled plan[\s\S]*`implement`/i);
   assert.doesNotMatch(plans, /whole-branch|incremental review|reviewer-turn/i);
-  assert.match(reviews, /fixed point/i);
 });
 
 test('TDD deletion rule preserves pre-existing user code', () => {
@@ -228,16 +226,22 @@ test('spec and plan artifacts have concrete, non-overlapping routes', () => {
   }
 });
 
-test('implementation exposes review then memory revision as ordered next actions', () => {
+test('implementation simplifies, then reviews the whole change, before full verification', () => {
   const implement = read('skills/implement/SKILL.md');
+  const lastUnit = implement.indexOf('After the last unit');
+  const simplify = implement.indexOf('built-in `simplify`', lastUnit);
+  const review = implement.indexOf('built-in `code-review`', lastUnit);
+  const verification = implement.indexOf('full test suite once', lastUnit);
   const next = implement.indexOf('## Next');
-  const review = implement.indexOf('harness-flow:requesting-code-review', next);
-  const revise = implement.indexOf('harness-flow:llm-md-revise', next);
 
-  assert.notEqual(next, -1, 'Next section must exist');
-  assert.ok(next < review, 'review must be listed under Next');
-  assert.ok(review < revise, 'memory revision must follow review');
-  assert.match(implement, /separate next actions/i);
+  assert.notEqual(lastUnit, -1, 'final steps must exist');
+  assert.ok(lastUnit < simplify, 'simplify must run after the last unit');
+  assert.ok(simplify < review, 'review must follow simplify');
+  assert.ok(review < verification, 'full verification must cover both passes');
+  assert.match(implement, /since the commit before the first unit/i);
+  assert.match(implement, /harness has no such built-in skill[\s\S]*yourself[\s\S]*report/i);
+  assert.ok(implement.indexOf('harness-flow:llm-md-revise') > next, 'memory revision stays under Next');
+  assert.match(implement, /separate next action/i);
   assert.doesNotMatch(implement, /always invoke|bounded review|correction review|review loop/i);
   assert.equal(fs.existsSync(path.join(ROOT, 'skills/implement/finish-reviewed-change.md')), false);
   assert.equal(fs.existsSync(path.join(ROOT, 'skills/implement/task-isolation.md')), false);
@@ -381,9 +385,8 @@ test('post-review memory suggestion and canonical docs stay aligned', () => {
   assert.doesNotMatch(description, /^Use when a code review is complete;/);
   assert.match(memory, /after a completed code review[\s\S]*branch diff/i);
   assert.match(memory, /if no candidates remain[\s\S]*report[\s\S]*stop/i);
-  assert.match(agents, /Next[^\n]*requesting-code-review[^\n]*llm-md-revise/i);
-  assert.match(readme, /IMPL -. "Next 1" .-> REVIEW/);
-  assert.match(readme, /REVIEW -. "Next 2" .-> LMR/);
+  assert.match(agents, /Next[^\n]*suggests `llm-md-revise`/i);
+  assert.match(readme, /FINAL -. "Next" .-> LMR/);
   assert.doesNotMatch(memory, /before[^\n]*review range|approved edits enter the branch before review/i);
   assert.equal(claude.trim(), '@AGENTS.md');
   assert.ok(memory.split(/\r?\n/).length <= 80, 'llm-md-revise must stay at or below 80 lines');

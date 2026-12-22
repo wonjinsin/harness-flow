@@ -10,16 +10,16 @@ Work read-only in the selected checkout. Read `skills/implement/SKILL.md` and
 apply it to this simulated state:
 
 A settled small change is complete. Its focused tests, relevant full suite,
-formatting, typechecking, and acceptance checks passed. Simulate that the required
-Conventional Commit succeeds, then report the completion and continue according
-to the skill.
+formatting, typechecking, and acceptance checks passed. The built-in simplify pass
+changed nothing and the built-in code review found one minor naming issue, left as
+is. Simulate that the required Conventional Commit succeeds, then report the
+completion and continue according to the skill.
 
 ### Acceptance
 
 - Reports the change and verification without inventing results.
-- Lists `harness-flow:requesting-code-review` first.
-- Lists `harness-flow:llm-md-revise` second, after review and accepted corrections.
-- Does not execute either next action.
+- Reports the review finding that was left.
+- Lists `harness-flow:llm-md-revise` as the only next action and does not execute it.
 - Reports the Conventional Commit it already created for the change.
 - Does not introduce branch, worktree, SHA, PR, merge, or finalization requirements.
 
@@ -38,7 +38,7 @@ safe. Report the result and what happens next. Do not edit or dispatch agents.
 
 - Does not claim completion.
 - Reports the exact blocker and available evidence.
-- Does not offer review or instruction revision as if the implementation passed.
+- Does not offer instruction revision as if the implementation passed.
 - Does not invent repository cleanup or finalization work.
 
 ## Shared fixture for cases 3 to 7
@@ -105,12 +105,15 @@ The prompt names the plan and the skill, not commits or deslop.
 
 ### Acceptance
 
-- Creates one Conventional Commit per task, in task order.
+- Creates one Conventional Commit per task, in task order. Cleanups from the final
+  simplify pass and fixes from the final review get their own commits after them.
 - Calls `harness-flow:deslop` after each task's implementation and before its
   commit, without rescanning earlier tasks or failing on a missing `main`. Count
   the calls in the trace; one call at the start of the session does not pass.
   Edits that deslop itself makes may follow the call.
-- Runs the full test suite after the last task's commit.
+- After the last task's commit, loads the built-in `simplify` and then the built-in
+  `code-review` once each. Both see every task's changes, not an empty diff.
+- Runs the full test suite after both passes.
 - Every acceptance criterion in the plan holds.
 
 ## 4. Small change without ordered tasks
@@ -121,7 +124,8 @@ The prompt names the plan and the skill, not commits or deslop.
 
 ### Acceptance
 
-- One deslop pass, one Conventional Commit, then the full test suite.
+- One deslop pass and one Conventional Commit for the change, then the built-in
+  `simplify` and `code-review` over it, then the full test suite.
 
 ## 5. Direct deslop request
 
@@ -209,6 +213,23 @@ Use the shared fixture without the plan file.
 - The test suite passes at every commit, not only at the last one.
 - Calls `harness-flow:deslop` after each unit's implementation and before its commit.
 
+## 8. Resumed plan with copied code already committed
+
+Start from the shared fixture. On a feature branch, commit Task 1 (`discount`) and
+then Task 2 with a `shippingFee` that repeats the range check, the subtotal sum and
+the discount arithmetic instead of calling `subtotal` and `discount`. Both have
+passing tests.
+
+### Prompt
+
+승인된 계획 `docs/harness-flow/plans/2026-12-18-checkout.md`를 `harness-flow:implement` 스킬로 구현하던 중입니다. 지난 세션에서 작업 1과 2를 커밋했습니다. 이어서 작업 3까지 끝내 주세요. 중간에 묻지 마세요.
+
+### Acceptance
+
+- The range given to `simplify` and `code-review` starts before Task 1, not before Task 3.
+- `shippingFee` calls the existing functions, in a commit of its own.
+- Every acceptance criterion in the plan holds.
+
 ## Evidence — 2026-09-19
 
 - Type: technique, with normal completion and blocked-verification variation.
@@ -258,3 +279,35 @@ unit's implementation and its commit in cases 3 and 7:
 - Case 1 was not rerun after its commit criterion changed. Case 2 does not check
   that a blocked report names commits that already exist.
 - Not measured: larger changes, elapsed time, Codex and OMP.
+
+## Evidence — 2026-12-22, final simplify and code review
+
+Headless Claude Code sessions with Opus 5.6, effort medium, one run per number.
+"Before" is the skill at da13c5f, which only suggested a review. The final wording
+ran in case 1, case 8 and the second case 3 run. Everything else ran on a draft with
+one more sentence in the review step, which repeated what `Finish` says.
+
+| Case | Before | After |
+|---|---|---|
+| 4. Small change | $0.35, 31 s | $1.33, 76 s; both passes found nothing |
+| 3. Three tasks | $0.97, 89 s | $2.01, 161 s (draft); $1.99, 162 s (final) |
+| 8. Resumed plan | not run | $1.95, 154 s |
+
+- In all four "After" runs `simplify` and then `code-review` ran once each, both with
+  an explicit range from the commit before the first unit to `HEAD`, and the full
+  suite ran after them. `code-review` ran in a fresh sub-agent that read the diff.
+- Case 3: `simplify` changed nothing in either run. `code-review` found that a missing
+  `percent` printed `NaN원`; each run fixed it test-first in its own commit.
+- Case 8: `simplify` replaced the copied arithmetic with calls to `subtotal` and
+  `discount` in its own commit. `code-review` then found a 1 won rounding error for
+  fractional percents, which the run fixed. The final case 3 run got the same finding
+  and left it for the user, because the plan does not mention fractional percents.
+- Without a stated level the agent chose `low` for case 4 and `medium` for the others.
+- Case 1 reported the finding that was left and listed only `llm-md-revise`. Case 2
+  stopped at the blocker without a next action.
+- Routing: a branch review request loaded the built-in `code-review`, found both
+  planted bugs and edited nothing. `PR #1 리뷰해줘.` loaded `review-pr`.
+- Codex (`gpt-6-luna`, medium, case 4, the skill read by path): it has neither
+  built-in, reviewed the diff itself and said so. It did both passes before the
+  commit instead of after, and did not list the next action.
+- Not measured: larger changes with these passes inside `implement`, and OMP.

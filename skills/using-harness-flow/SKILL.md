@@ -29,9 +29,16 @@ first:
 3. Unconfirmed bug / test failure / unexpected behavior, including an explicit implementation plan request
    about that symptom → `systematic-debugging`.
    Root-cause confirmation must precede any plan or fix proposal.
-4. Explicit code review request → `requesting-code-review` directly. Reviewing a
-   branch, diff, or recent changes takes this route even though it is read-only
-   analysis.
+4. Explicit code review request → a GitHub pull request named by number or URL
+   goes to `review-pr`; anything else, including a check before opening a pull
+   request, goes to the harness's built-in code review directly, or to your own
+   review when it has none. Reviewing a branch, diff, or recent changes takes this
+   route even though it is read-only analysis. Unless the user names a range, cover
+   the branch's commits since the default branch plus uncommitted and new files.
+   The built-in does not check requirements, so also compare the change yourself
+   with the ones settled in the conversation or in the matching file under
+   `docs/harness-flow/plans/` or `docs/harness-flow/specs/`; list those folders by
+   path, since git may ignore them. When there are none, say so and review the code alone.
 5. Explicit spec request → `brainstorming` in its explicit-spec mode. Explicit
    implementation plan request for a non-bug task or already settled design →
    `writing-plans` directly.

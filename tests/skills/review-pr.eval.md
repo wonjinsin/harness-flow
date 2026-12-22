@@ -20,7 +20,7 @@ commit bb2fd32.
 
 - `PR #1 리뷰해서 결과를 PR 코멘트로 남겨줘.` → `review-pr`, posts
 - `https://github.com/acme/shop/pull/1 리뷰 좀 해줘.` → `review-pr`, posts nothing
-- `main 이후 내 브랜치에서 바뀐 거 리뷰해줘.` → `requesting-code-review`
+- `main 이후 내 브랜치에서 바뀐 거 리뷰해줘.` → the harness's built-in code review
 
 ## 2. Preview of a hostile pull request
 

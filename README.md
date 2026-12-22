@@ -2,7 +2,7 @@
 
 ## Overview
 
-> A cross-harness plugin that provides the same workflow in Claude Code, Codex, and OMP. Feature work flows through design → planning → TDD, with review and durable-memory capture offered as explicit next actions. Bug fixes flow through root-cause investigation → regression test → minimal correction.
+> A cross-harness plugin that provides the same workflow in Claude Code, Codex, and OMP. Feature work flows through design → planning → TDD, with a final simplify and code-review pass, and durable-memory capture offered as an explicit next action. Bug fixes flow through root-cause investigation → regression test → minimal correction.
 
 ### Problems it solves
 
@@ -13,17 +13,17 @@
 ### How it solves them
 
 - Agrees the approach through dialogue before coding — a spec (then a plan) only when the work is large enough, with no forced spec gate
-- Keeps `implement` focused on settled scope: TDD, a `deslop` pass, and a Conventional Commit per small checkable unit, then full verification and acceptance criteria at the end
-- Suggests two separate next actions after implementation: `requesting-code-review`, then `llm-md-revise`
+- Keeps `implement` focused on settled scope: TDD, a `deslop` pass, and a Conventional Commit per small checkable unit, then one `simplify` and one `code-review` over the whole change, full verification, and acceptance criteria at the end
+- Suggests `llm-md-revise` as a separate next action after implementation
 
 ### Who it's for
 
 - Users who want the agent in Claude Code, Codex, or OMP to not skip required steps
-- Users who want TDD, verification, and a commit without coupling implementation to review or finalization
+- Users who want TDD, verification, and a commit without coupling implementation to finalization
 
 ### Foundation
 
-After comparing several Claude Code harnesses ([`design/2026-05-05-comparison.md`](design/2026-05-05-comparison.md)), this project adopted the simplicity-first [superpowers](https://github.com/obra/superpowers) as its foundation. On top of that foundation, it adds a small `implement` executor and an independent fresh-context review flow.
+After comparing several Claude Code harnesses ([`design/2026-05-05-comparison.md`](design/2026-05-05-comparison.md)), this project adopted the simplicity-first [superpowers](https://github.com/obra/superpowers) as its foundation. On top of that foundation, it adds a small `implement` executor and an independent fresh-context pull request review.
 
 - [Archon](design/reference/archon.md)
 - [everything-claude-code](design/reference/everything-claude-code.md)
@@ -37,7 +37,7 @@ After comparing several Claude Code harnesses ([`design/2026-05-05-comparison.md
 
 ## Skill chain — the order work flows in
 
-Routing applies the first matching rule. An approved plan or agreed small-change brief goes to `implement`, while an approved spec goes to `writing-plans`. Skill-only creation, editing, or verification takes priority over generic read-only analysis and goes directly to `writing-skills`. A bug, test failure, or unexpected behavior without a confirmed root cause goes to `systematic-debugging` first, even when the user requests an implementation plan; it proceeds to `writing-plans` or `implement` only after the root cause is confirmed. An explicit code review takes priority over generic read-only analysis and goes directly to `requesting-code-review`; a GitHub pull request named by number or URL goes to `review-pr` instead. Explicit specs go to `brainstorming`, non-bug implementation plans go to `writing-plans`, and other code work or codebase investigations go to `brainstorming`. General-knowledge questions stay outside the chain. Every chain skill is also independently invocable — preconditions are guards, not gates: invoked without its usual input, the skill recovers it (e.g. `writing-plans` asks the 1–2 settling questions first).
+Routing applies the first matching rule. An approved plan or agreed small-change brief goes to `implement`, while an approved spec goes to `writing-plans`. Skill-only creation, editing, or verification takes priority over generic read-only analysis and goes directly to `writing-skills`. A bug, test failure, or unexpected behavior without a confirmed root cause goes to `systematic-debugging` first, even when the user requests an implementation plan; it proceeds to `writing-plans` or `implement` only after the root cause is confirmed. An explicit code review takes priority over generic read-only analysis and goes directly to the harness's built-in code review; a GitHub pull request named by number or URL goes to `review-pr` instead. This also covers a local check before opening a pull request, uncommitted changes included; the agent compares the change with the matching plan or spec itself, because the built-in review does not. Explicit specs go to `brainstorming`, non-bug implementation plans go to `writing-plans`, and other code work or codebase investigations go to `brainstorming`. General-knowledge questions stay outside the chain. Every chain skill is also independently invocable — preconditions are guards, not gates: invoked without its usual input, the skill recovers it (e.g. `writing-plans` asks the 1–2 settling questions first).
 
 ```mermaid
 flowchart LR
@@ -54,14 +54,14 @@ flowchart LR
         IMPL(["implement"])
         TDD(["test-driven-development"])
         DESLOP(["deslop"])
+        FINAL(["built-in simplify,<br/>then code-review"])
         IMPL --> TDD --> DESLOP -- "commit per unit" --> IMPL
+        IMPL -- "after the last unit" --> FINAL
     end
 
-    subgraph NEXT [suggested next actions]
+    subgraph NEXT [suggested next action]
         direction LR
-        REVIEW(["requesting-code-review<br/>one range · report-only"])
         LMR(["llm-md-revise"])
-        REVIEW -. "Next 2" .-> LMR
     end
 
     REQ(["user request"]) --> UHF(["using-harness-flow"])
@@ -75,7 +75,7 @@ flowchart LR
     SD -- "confirmed + explicit<br/>plan request" --> WP
     SD -- "confirmed + no<br/>plan request" --> IMPL
 
-    IMPL -. "Next 1" .-> REVIEW
+    FINAL -. "Next" .-> LMR
 
     classDef entry fill:#eceff1,stroke:#607d8b,color:#263238
     classDef design fill:#e3f2fd,stroke:#64b5f6,color:#0d47a1
@@ -85,8 +85,8 @@ flowchart LR
 
     class REQ,UHF entry
     class BS,SPEC,WP design
-    class TDD,IMPL,DESLOP build
-    class REVIEW,LMR ship
+    class TDD,IMPL,DESLOP,FINAL build
+    class LMR ship
     class SD debug
 
     style DESIGN fill:none,stroke:#64b5f6,stroke-dasharray:4 4
@@ -100,11 +100,12 @@ flowchart LR
 
 3. **writing-plans** — decomposes an approved spec, an approved inline design, or a confirmed bug-fix brief with an explicit plan request into bite-sized, tracer-bullet TDD tasks (`### Task N` with Delivers / Touches / Blocked by / acceptance), preserving the human-approval gate. The plan header's `Source` contains the actual spec path, agreed decisions, or a durable summary of confirmed bug evidence and its correction; every source requirement maps to a task's `Delivers` or an acceptance criterion. Output: `docs/harness-flow/plans/YYYY-MM-DD-<feature>.md`.
 
-4. **implement** — accepts an agreed brief, approved plan, or confirmed bug-fix brief as one settled input. It works in small checkable units: a plan task is one unit, and without a plan it splits the change itself. For each unit it implements the smallest in-scope change with TDD, runs `deslop`, and commits. After the last unit it runs the relevant full verification once and checks every acceptance criterion.
+4. **implement** — accepts an agreed brief, approved plan, or confirmed bug-fix brief as one settled input. It works in small checkable units: a plan task is one unit, and without a plan it splits the change itself. For each unit it implements the smallest in-scope change with TDD, runs `deslop`, and commits. After the last unit it runs the two final passes below, then the relevant full verification once, and checks every acceptance criterion.
    - 4-1. **test-driven-development** — sub-skill each implementer follows. Forces the order Red → confirm fail → Green → confirm pass → Refactor.
    - 4-2. **deslop** — removes AI-generated slop from the unit's uncommitted changes before each commit.
-   - **Next 1: requesting-code-review** — reviews the merge-base diff from a user-supplied fixed point to `HEAD` with parallel Standards and Spec axes, or Standards alone when no spec exists.
-   - **Next 2: llm-md-revise** — after review and accepted corrections, proposes durable project-instruction updates for user approval.
+   - 4-3. **simplify** — the harness's built-in skill, run once over everything the work committed; its cleanups get their own commit.
+   - 4-4. **code-review** — the harness's built-in skill, run once over the same range; confirmed defects are fixed and committed, and the other findings go into the report. A harness without these two built-ins does the same passes itself.
+   - **Next: llm-md-revise** — proposes durable project-instruction updates for user approval.
 
 > **Mechanical work is not a routing exception.** Keep `brainstorming` proportional
 > — a behavior-preserving move or rename normally needs only a short agreed brief —
@@ -395,7 +396,7 @@ Project-local (`<project>/.claude/settings.json`) — use `$CLAUDE_PROJECT_DIR`,
 
 - **brainstorming** — Socratic design refinement, spec document generation
 - **writing-plans** — task-level implementation plan generation
-- **implement** — settled-work executor: inline TDD, deslop, and a Conventional Commit per small checkable unit, then full verification, acceptance checking, and ordered next-action suggestions
+- **implement** — settled-work executor: inline TDD, deslop, and a Conventional Commit per small checkable unit, then the harness's built-in `simplify` and `code-review` over the whole change, full verification, and acceptance checking
 - **deslop** — removes AI-generated slop (needless comments, abnormal defensive code, `any` casts, deep nesting) without changing behavior; run by `implement` before each commit or on request
 - **pr-creator** — standalone GitHub pull request creation
 - **setup** — explicit adoption or refresh of a detailed project-owned architecture handbook from the shared Go blueprint, with stack-specific examples, conditional production rules, and protected local exceptions
@@ -403,7 +404,6 @@ Project-local (`<project>/.claude/settings.json`) — use `$CLAUDE_PROJECT_DIR`,
 **Quality assurance**
 
 - **test-driven-development** — enforces the Red-Green-Refactor cycle (includes testing-anti-patterns reference)
-- **requesting-code-review** — parallel Standards and Spec review of the merge-base diff from a user-supplied fixed point to `HEAD`, reported side by side
 - **review-pr** — reviews a GitHub pull request named by number or URL with two fresh reviewers in parallel (spec: requirements, bugs, security, and tests; structure and project rules), merges their findings into one 🟢🟠🔴 comment with five rows (structure, spec, tests, work beyond the code such as docs and change records, attention), and posts it on the PR only on request
 
 **Debugging**
@@ -427,7 +427,7 @@ copyright notices and the full license text are consolidated in
 [`design/reference/THIRD-PARTY-LICENSES.md`](design/reference/THIRD-PARTY-LICENSES.md) (per-skill `NOTICE` files have been merged into this file).
 
 - [obra/superpowers](https://github.com/obra/superpowers) (MIT, © 2025 Jesse Vincent) — base for `brainstorming`, `implement`, `systematic-debugging`, `test-driven-development`, `using-harness-flow`, `writing-plans`.
-- [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, © 2026 Matt Pocock) — `brainstorming` incorporates ideas from `grill-me`, `writing-plans` from `to-tickets`, and `requesting-code-review` from `code-review`.
+- [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, © 2026 Matt Pocock) — `brainstorming` incorporates ideas from `grill-me`, and `writing-plans` from `to-tickets`.
 - [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) (MIT, © 2026 Julius Brussee) — base for `caveman`.
 - [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) (MIT, © 2026 Ayoub Ghriss) — `i-have-adhd` keeps the original body; only the frontmatter is adapted.
 - [cursor/plugins](https://github.com/cursor/plugins) `cursor-team-kit` (MIT, © 2026 Cursor) — `deslop` keeps the original body; only the frontmatter is adapted.
