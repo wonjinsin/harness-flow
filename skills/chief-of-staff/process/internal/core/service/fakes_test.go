@@ -138,6 +138,8 @@ func (w *world) Find(_ context.Context, repo string) (string, error) {
 	return "/repos/" + repo, w.refuses["find"]
 }
 
+func (w *world) FindOwn(context.Context) (string, error) { return "/repos/tool", nil }
+
 func (w *world) HasCheckout(_ context.Context, folder string) bool { return w.checkouts[folder] != "" }
 
 func (w *world) AddWorktree(_ context.Context, tree domain.Worktree) error {

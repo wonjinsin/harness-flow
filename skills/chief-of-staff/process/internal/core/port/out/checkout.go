@@ -10,6 +10,8 @@ import (
 type Checkouts interface {
 	// Find returns the folder of a repository.
 	Find(ctx context.Context, repo string) (string, error)
+	// FindOwn returns the main checkout of the repository that cos itself is in.
+	FindOwn(ctx context.Context) (string, error)
 	HasCheckout(ctx context.Context, folder string) bool
 	// AddWorktree checks out the branch. A branch that is new starts at the newest commit of the default branch.
 	AddWorktree(ctx context.Context, tree domain.Worktree) error

@@ -34,7 +34,7 @@ func NewCheckouts(root, toolFolder string) *Checkouts {
 func (c *Checkouts) Find(ctx context.Context, repo string) (string, error) {
 	root := c.root
 	if root == "" {
-		main, err := MainCheckout(ctx, c.toolFolder)
+		main, err := c.FindOwn(ctx)
 		if err != nil {
 			return "", err
 		}
@@ -47,8 +47,12 @@ func (c *Checkouts) Find(ctx context.Context, repo string) (string, error) {
 	return folder, nil
 }
 
-// MainCheckout returns the main checkout of the repository that holds the folder.
-func MainCheckout(ctx context.Context, folder string) (string, error) {
+func (c *Checkouts) FindOwn(ctx context.Context) (string, error) {
+	return mainCheckout(ctx, c.toolFolder)
+}
+
+// mainCheckout returns the main checkout of the repository that holds the folder.
+func mainCheckout(ctx context.Context, folder string) (string, error) {
 	shared, err := run(ctx, folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	return filepath.Dir(shared), err
 }

@@ -50,6 +50,7 @@ type actions []*action
 
 func (c *CLI) actions() actions {
 	return actions{
+		{"main", `[claude options]`, c.main},
 		{"ask", `<repo> <file> "<title>" [--model <model>] [--effort <effort>]`, c.ask},
 		{"work", `<repo> <branch> <file> "<title>" [--model <model>] [--effort <effort>]`, c.work},
 		{"review", `<repo> <pull request URL> ["<title>"] [--model <model>] [--effort <effort>]`, c.review},

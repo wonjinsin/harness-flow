@@ -3,6 +3,12 @@ package command
 
 import "cos/internal/core/domain"
 
+// MainCommand starts the main session. Options are passed on to Claude.
+type MainCommand struct {
+	Caller  string
+	Options []string
+}
+
 // AskCommand opens a session for a request. Caller is the pane cos runs in, or empty outside herdr.
 type AskCommand struct {
 	Caller  string

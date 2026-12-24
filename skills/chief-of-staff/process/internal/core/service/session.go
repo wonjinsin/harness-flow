@@ -14,6 +14,7 @@ type SessionDependencies struct {
 	RuleProvider      outport.RuleProvider
 	Checkouts         outport.Checkouts
 	PullProvider      outport.PullProvider
+	Console           outport.Console
 }
 
 type SessionService struct {
@@ -23,6 +24,7 @@ type SessionService struct {
 	ruleProvider      outport.RuleProvider
 	checkouts         outport.Checkouts
 	pullProvider      outport.PullProvider
+	console           outport.Console
 }
 
 var _ inport.SessionUseCase = (*SessionService)(nil)
@@ -35,5 +37,6 @@ func NewSessionService(d SessionDependencies) *SessionService {
 		ruleProvider:      d.RuleProvider,
 		checkouts:         d.Checkouts,
 		pullProvider:      d.PullProvider,
+		console:           d.Console,
 	}
 }

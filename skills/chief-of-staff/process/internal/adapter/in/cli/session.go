@@ -21,6 +21,10 @@ const (
 		"Then end the turn with that message, not with a `cos` call."
 )
 
+func (c *CLI) main(ctx context.Context, args []string) error {
+	return c.sessions.Main(ctx, command.MainCommand{Caller: c.caller, Options: args})
+}
+
 func (c *CLI) ask(ctx context.Context, args []string) error {
 	args, choice, err := splitChoice(args, 3)
 	if err != nil {

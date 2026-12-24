@@ -1,0 +1,6 @@
+{
+  "name": "cos",
+  "version": "0.1.0",
+  "description": "The status board of the chief-of-staff session",
+  "types": "./types/index.d.ts"
+}

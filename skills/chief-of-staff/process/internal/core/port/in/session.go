@@ -16,6 +16,8 @@ type Opened func(paneID, resumed string)
 type Closed func(paneID string)
 
 type SessionUseCase interface {
+	// Main turns the terminal of the caller into the main session. It returns only when that fails.
+	Main(ctx context.Context, cmd command.MainCommand) error
 	Ask(ctx context.Context, cmd command.AskCommand, opened Opened) error
 	Work(ctx context.Context, cmd command.WorkCommand, opened Opened) error
 	Review(ctx context.Context, cmd command.ReviewCommand, opened Opened) error

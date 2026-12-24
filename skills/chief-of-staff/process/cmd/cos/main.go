@@ -11,6 +11,7 @@ import (
 
 	"cos/internal/adapter/in/cli"
 	"cos/internal/adapter/out/checkout/git"
+	"cos/internal/adapter/out/console/claude"
 	"cos/internal/adapter/out/persistence/jsonfile"
 	"cos/internal/adapter/out/pulls/github"
 	"cos/internal/adapter/out/rules/textfile"
@@ -39,6 +40,7 @@ func run() int {
 		RuleProvider:      textfile.NewRuleProvider(cfg.StateFolder),
 		Checkouts:         git.NewCheckouts(cfg.ReposRoot, cfg.SkillFolder),
 		PullProvider:      github.NewPullProvider(),
+		Console:           claude.NewConsole(cfg.SkillFolder),
 	})
 	return cli.New(cli.Dependencies{
 		Sessions: sessions,

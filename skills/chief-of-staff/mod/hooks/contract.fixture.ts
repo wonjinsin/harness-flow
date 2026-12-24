@@ -1,0 +1,90 @@
+// Written by `go test ./internal/adapter/in/cli -run Contract -update` in process/: what cos prints.
+export const LIST = [
+  {
+    "number": 1,
+    "pane": "w1:p2",
+    "emoji": "🚀",
+    "state": "waiting",
+    "why": "comments",
+    "since": 1797500000,
+    "kind": "work",
+    "repo": "api",
+    "title": "<b> 로그인 & 세션",
+    "note": "",
+    "session": "abc",
+    "step": 3,
+    "uncommitted": 2,
+    "prs": [
+      {
+        "url": "https://github.com/me/api/pull/1",
+        "state": "OPEN",
+        "ready": false,
+        "draft": false,
+        "ci": "failed",
+        "conflict": false,
+        "approved": [
+          "alice"
+        ],
+        "enough": true,
+        "needsApproval": true,
+        "comments": {
+          "alice": 1
+        }
+      },
+      {
+        "url": "https://github.com/me/web/pull/2",
+        "state": "UNKNOWN",
+        "ready": false,
+        "draft": false,
+        "ci": "",
+        "conflict": null,
+        "approved": [],
+        "enough": false,
+        "needsApproval": false,
+        "comments": {}
+      }
+    ]
+  },
+  {
+    "number": null,
+    "pane": "w1:p3",
+    "emoji": "",
+    "state": "closed",
+    "why": "",
+    "since": 1797500000,
+    "kind": "ask",
+    "repo": "web",
+    "title": "환율 문의",
+    "note": "답변함",
+    "session": "def",
+    "step": 0,
+    "uncommitted": 0,
+    "prs": []
+  }
+]
+
+export const CHECK = {
+  "news": [
+    {
+      "pane": "w1:p2",
+      "session": "abc",
+      "url": "https://github.com/me/api/pull/1",
+      "needs": [
+        {
+          "id": "c1",
+          "kind": "comments"
+        },
+        {
+          "id": "ci abc",
+          "kind": "ci"
+        }
+      ]
+    }
+  ],
+  "late": [
+    {
+      "pane": "w1:p3",
+      "url": "https://github.com/me/web/pull/2"
+    }
+  ]
+}

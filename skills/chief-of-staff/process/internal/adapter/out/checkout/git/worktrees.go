@@ -116,7 +116,7 @@ func (c *Checkouts) RemovableBranch(ctx context.Context, folder string) (string,
 }
 
 func (c *Checkouts) RemoveWorktree(ctx context.Context, folder string) error {
-	main, err := MainCheckout(ctx, folder)
+	main, err := mainCheckout(ctx, folder)
 	if err != nil {
 		return err
 	}
