@@ -410,6 +410,10 @@ Project-local (`<project>/.claude/settings.json`) — use `$CLAUDE_PROJECT_DIR`,
 
 - **systematic-debugging** — root-cause-first bug investigation (4 phases, supporting techniques: root-cause-tracing, defense-in-depth, condition-based-waiting)
 
+**Working with several sessions (Claude Code only)**
+
+- **chief-of-staff** — hands work to other Claude sessions with the `cos` program in this folder, which opens them in [herdr](https://herdr.dev) panes. `cos main` opens the session that sorts requests, with a status board beside it that shows whose turn each session is and brings pull request news to it. Needs herdr, `gh`, git, and Go to build: `make -C skills/chief-of-staff/process build`, then link `skills/chief-of-staff/process/bin/cos` into your PATH (a copy does not work)
+
 **Meta**
 
 - **using-harness-flow** — entry point for the skill system, injected at session start

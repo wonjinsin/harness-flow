@@ -50,6 +50,22 @@ orthogonal entry point for bug/test-failure/unexpected-behavior tasks.
 When the user describes a symptom (not a feature), enter via systematic-debugging
 instead of brainstorming.
 
+## Standalone Tool: `chief-of-staff` (Claude Code only)
+
+`skills/chief-of-staff/` is outside the chain. `cos main` opens one Claude session that sorts the user's requests and hands each to another session. It needs herdr, `gh`, and Claude Code mods; Codex and OMP cannot run it.
+
+- `SKILL.md` — which request takes which command. The main session gets its path from `cos` itself, so it follows this copy and not the installed plugin's.
+- `process/` — the Go program `cos` (standard library only; cmd → adapter → port ← service → domain). It alone touches herdr, `gh`, git, and the record in `~/.local/state/cos`. It has no command that pushes, comments, approves, or merges.
+- `mod/` — the status board and the delivery of pull request news to open sessions. It reads `cos list --json` and `cos check`; `hooks/contract.fixture.ts` holds real output of both, written by the Go contract test.
+
+Install by linking `process/bin/cos` into PATH. A copy cannot find its skill and mod.
+
+Checks, from `skills/chief-of-staff/process`:
+
+- `make check` — build, vet, lint, unit and integration tests. Tests use stand-ins for herdr, `gh`, and Claude. Lint needs golangci-lint v2.15.0 at `bin/golangci-lint`.
+- `claude plugin test ../mod` and `claude plugin validate ../mod`.
+- After a change to the output of `list --json` or `check`: `go test ./internal/adapter/in/cli -run Contract -update`, then the mod tests.
+
 ## Hooks (Claude Code + Codex + OMP)
 
 Claude Code and Codex share five CommonJS hooks (3 SessionStart + 2 PreToolUse guards) registered in `hooks/hooks.json` via `${CLAUDE_PLUGIN_ROOT}`. They require Node.js 18+ and have zero npm dependencies. OMP discovers one native ESM adapter. `HARNESS_FLOW_HOOKS_OFF=1` disables the command guards and OMP-native handlers, not the Claude Code/Codex SessionStart scripts. `HARNESS_FLOW_CAVEMAN_OFF=1` stops only the caveman injection, and `HARNESS_FLOW_ADHD_OFF=1` only the i-have-adhd injection, on every harness.
@@ -154,6 +170,7 @@ Skills use harness-specific tool names only where a concrete dispatch template n
 - **Edit a skill**: invoke `harness-flow:writing-skills` first — it applies to `SKILL.md` files and skill prompt templates (e.g. `*-prompt.md`). Do not break the chain order above; keep cross-references (e.g. `harness-flow:writing-plans`) stable.
 - **Edit the setup skill**: read the ADRs in `docs/setup/adr/` first. They record why each reference rule is kept or cut, the 100-line and 100-column limit per reference file, and how a change is verified with `tests/skills/setup-go-profile.eval.md`.
 - **Reinstall plugin locally for testing**: use the target harness's plugin/marketplace commands; the marketplace `source: "./"` lets the repo install itself. OMP uses `omp plugin marketplace add <repo>` then `omp plugin install harness-flow@harness-flow`.
+- **Test the chief-of-staff tool**: see its section above; the Node command below does not cover it.
 - **Run tests**: `find tests -name '*.test.js' -exec node --test {} +` (Node 18+ built-in runner; hook, manifest/runtime-contract, command, and review-state tests). A bare `node --test` at the root also runs the test files under `.worktrees/` and `design/experiments/`.
 - **Add a hook**: register Claude Code/Codex hooks in `hooks/hooks.json`; place native OMP pre/post factories under `hooks/pre/` or `hooks/post/`. Gate on `HARNESS_FLOW_HOOKS_OFF=1`, reuse shared matchers, and add unit plus harness-native smoke coverage.
 - **Add a dangerous pattern**: destructive/CLI actions go in `hooks/pre-bash-commands.js` (`PATTERNS`), secret-file access goes in `hooks/pre-secrets.js` (single `PATTERNS` array). OMP imports the same matchers. Add match + non-match cases in the matching `tests/hooks/*.test.js`.
