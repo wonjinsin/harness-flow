@@ -69,6 +69,7 @@ const (
 	stateIdle      = "idle"
 	stateReady     = "ready"
 	stateReview    = "review"
+	stateExited    = "exited"
 	whyUncommitted = "uncommitted"
 	whyMerged      = "merged"
 	whyClosed      = "closed"
@@ -157,12 +158,17 @@ func (s *Session) Meet(pane *Pane) {
 
 // Observe takes in what the terminal shows of an open session.
 func (s *Session) Observe(pane *Pane, now time.Time) {
-	if state, why := s.judge(pane.Status, now); state != s.State || why != s.Why {
-		s.State, s.Why, s.Since = state, why, now
-	}
+	state, why := s.judge(pane.Status, now)
+	s.enter(state, why, now)
 	s.Meet(pane)
 	if now.Sub(s.ActiveAt) >= activeStep {
 		s.ActiveAt = now
+	}
+}
+
+func (s *Session) enter(state, why string, now time.Time) {
+	if state != s.State || why != s.Why {
+		s.State, s.Why, s.Since = state, why, now
 	}
 }
 

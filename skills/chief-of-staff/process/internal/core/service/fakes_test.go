@@ -120,7 +120,10 @@ func (w *world) newPaneID() string {
 
 func (w *world) Load(context.Context) (*domain.Ledger, error) { return w.ledger, nil }
 
-func (w *world) Update(_ context.Context, change func(*domain.Ledger) error) error {
+func (w *world) Update(ctx context.Context, change func(*domain.Ledger) error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if w.isLocked {
 		w.t.Fatal("the ledger is locked twice")
 	}
@@ -181,7 +184,10 @@ func (w *world) Look(_ context.Context, urls []string) (domain.Pulls, error) {
 	return w.pulls, w.refuses["look"]
 }
 
-func (w *world) RemoveWorktree(_ context.Context, folder string) error {
+func (w *world) RemoveWorktree(ctx context.Context, folder string) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if w.isLocked {
 		w.t.Error("a worktree is removed under the ledger lock")
 	}
@@ -232,7 +238,10 @@ func (w *world) NewTab(_ context.Context, _, label string) (string, error) {
 	return id, nil
 }
 
-func (w *world) ClosePane(_ context.Context, paneID string) error {
+func (w *world) ClosePane(ctx context.Context, paneID string) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	for _, action := range []string{"close", "close " + paneID} {
 		if err := w.refuses[action]; err != nil {
 			return err

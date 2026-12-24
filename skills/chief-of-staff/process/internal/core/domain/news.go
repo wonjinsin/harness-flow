@@ -20,22 +20,28 @@ func (s *Session) OwnPulls(urls []string) {
 
 // Look takes in what GitHub says now. A pull request that is missing could not be read, and stays as it was known.
 func (s *Session) Look(found Pulls, now time.Time) {
-	hasMerged, isRead := false, false
+	hasMerged, isRead, known := false, false, map[string]bool{}
 	for i, before := range s.Pulls {
 		if next := found.Find(before.URL); next != nil {
 			hasMerged = hasMerged || next.State == Merged && before.State != Merged
 			isRead = true
 			s.Pulls[i] = next.after(before, now)
+			if before.State == Unread && !kinds[s.Kind].hearsOldComments {
+				for _, need := range s.Pulls[i].needs(now) {
+					known[need.ID] = true
+				}
+			}
 		}
 	}
 	if hasMerged && kinds[s.Kind].mergeAnswers {
 		s.Phase = Working
 	}
-	// What was told and is gone is news when it comes back. The first look of an asked session tells what it knew.
+	// What was told and is gone is news when it comes back. The first look at a pull request tells what an asked
+	// session knew when it took that one.
 	if s.Told != nil || isRead && kinds[s.Kind].ownsPulls {
 		told := map[string]bool{}
 		for _, need := range s.needs(now) {
-			if s.Told == nil || s.Told[need.ID] {
+			if s.Told[need.ID] || known[need.ID] {
 				told[need.ID] = true
 			}
 		}

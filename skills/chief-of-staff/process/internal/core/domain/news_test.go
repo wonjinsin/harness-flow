@@ -123,6 +123,19 @@ func TestSession_News(t *testing.T) {
 		s.Look(domain.Pulls{pull(question, commented(post("c2", "bob", "and this?", longAgo)))}, now)
 		checkNews(t, s, now, "comments=c2")
 	})
+	t.Run("an asked session knows the comments of each pr it takes later", func(t *testing.T) {
+		s := ownerOf(domain.Ask, pull())
+		other := pull(question)
+		other.URL = "https://github.com/me/web/pull/2"
+		s.OwnPulls([]string{other.URL})
+		s.Look(domain.Pulls{pull()}, now)
+		s.Look(domain.Pulls{pull(), other}, now)
+		checkNews(t, s, now, "")
+		again := pull(question, commented(post("c2", "bob", "and this?", longAgo)))
+		again.URL = other.URL
+		s.Look(domain.Pulls{pull(), again}, now)
+		checkNews(t, s, now, "comments=c2")
+	})
 	t.Run("the first look counts only once the pr could be read", func(t *testing.T) {
 		s := newSession(domain.Ask)
 		s.OwnPulls([]string{pullURL})

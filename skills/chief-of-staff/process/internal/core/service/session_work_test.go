@@ -70,6 +70,29 @@ func TestSessionService_Work(t *testing.T) {
 			t.Errorf("made %v; panes %v", w.made, w.paneIDs())
 		}
 	})
+	t.Run("a worktree of another branch is left alone", func(t *testing.T) {
+		w := newWorld(t)
+		s := closedWork(w, time.Hour)
+		s.Branch = "fix-login"
+		w.checkouts[fixFolder] = "fix-login"
+		_, _, err := work(w)
+		checkError(t, err, "other_branch", fixFolder+" is the worktree of fix-login")
+		if len(w.paneIDs()) != 1 {
+			t.Errorf("panes %v", w.paneIDs())
+		}
+	})
+	t.Run("a ticket that is interrupted leaves no pane and no worktree", func(t *testing.T) {
+		w := newWorld(t)
+		interrupted, interrupt := context.WithCancel(context.Background())
+		w.refuses["start"] = apperror.Fail("program_hung", "no answer")
+		w.onStart = func(domain.Launch) { interrupt() }
+		cmd := command.WorkCommand{Caller: mainPane, Repo: "api", Branch: "fix/login", Title: "login", Request: "fix it"}
+		err := w.service().Work(interrupted, cmd, func(string, string) {})
+		checkError(t, err, "program_hung", "no answer")
+		if len(w.ledger.Sessions) != 0 || len(w.paneIDs()) != 1 || len(w.checkouts) != 0 {
+			t.Errorf("left %v, panes %v and worktrees %v", w.ledger.Sessions, w.paneIDs(), w.checkouts)
+		}
+	})
 	t.Run("ticket resumes the closed session of that ticket", func(t *testing.T) {
 		w := newWorld(t)
 		closedWork(w, time.Hour)
@@ -124,6 +147,13 @@ func TestSessionService_Reopen_work(t *testing.T) {
 		if err != nil || w.started[id].Folder != fixFolder || len(w.made) != 0 {
 			t.Errorf("Reopen() = %s, %v; started %+v, made %v", id, err, w.started[id], w.made)
 		}
+	})
+	t.Run("reopen leaves a worktree alone that another branch has now", func(t *testing.T) {
+		w := newWorld(t)
+		closedWork(w, time.Hour)
+		openWork(w, func(s *domain.Session) { s.Branch = "fix-login" })
+		_, err := reopen(w, "w9:p9")
+		checkError(t, err, "other_branch", fixFolder+" is the worktree of fix-login")
 	})
 	t.Run("reopen makes a removed worktree again from its branch", func(t *testing.T) {
 		w := newWorld(t)

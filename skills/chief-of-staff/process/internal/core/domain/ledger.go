@@ -32,7 +32,7 @@ func (l *Ledger) Add(paneID string, session *Session) {
 // Seat gives the session a new pane. A session that is opened again moves there, and its three days start again.
 func (l *Ledger) Seat(paneID string, session *Session, now time.Time) {
 	l.Sessions = slices.DeleteFunc(l.Sessions, func(s *Session) bool { return s == session })
-	session.ActiveAt = now
+	session.ActiveAt, session.State, session.Why = now, "", ""
 	l.Add(paneID, session)
 }
 
@@ -161,7 +161,7 @@ type Row struct {
 type Rows []*Row
 
 // Observe takes in what the terminal shows and returns the board: open sessions by number, then the closed ones
-// that can be resumed. A pane whose Claude is still starting only takes its number.
+// that can be resumed. A pane without Claude only takes its number while Claude starts. Later, Claude has ended there.
 func (l *Ledger) Observe(panes Panes, seats Seats, now time.Time) Rows {
 	numbers := l.Numbers(seats)
 	open, closed := Rows{}, Rows{}
@@ -173,10 +173,16 @@ func (l *Ledger) Observe(panes Panes, seats Seats, now time.Time) Rows {
 			}
 			continue
 		}
-		if pane := panes.Find(s.PaneID); pane.Agent != "" {
+		pane := panes.Find(s.PaneID)
+		switch {
+		case pane.Agent != "":
 			s.Observe(pane, now)
-			open = append(open, &Row{Number: number, Emoji: pane.Emoji, State: s.State, Why: s.Why, Session: s})
+		case s.State != "":
+			s.enter(stateExited, "", now)
+		default:
+			continue
 		}
+		open = append(open, &Row{Number: number, Emoji: pane.Emoji, State: s.State, Why: s.Why, Session: s})
 	}
 	slices.SortFunc(open, func(a, b *Row) int { return a.Number - b.Number })
 	return append(open, closed...)

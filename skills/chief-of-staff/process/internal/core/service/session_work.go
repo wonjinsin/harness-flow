@@ -7,7 +7,6 @@ import (
 	"cos/internal/core/domain"
 	inport "cos/internal/core/port/in"
 	"cos/internal/core/port/in/command"
-	"cos/internal/pkg/apperror"
 )
 
 func (s *SessionService) Work(ctx context.Context, cmd command.WorkCommand, opened inport.Opened) error {
@@ -29,7 +28,7 @@ func (s *SessionService) Work(ctx context.Context, cmd command.WorkCommand, open
 		request: cmd.Request,
 	}, opened)
 	if err != nil && isMade {
-		s.dropWorktree(ctx, tree)
+		s.dropWorktree(context.WithoutCancel(ctx), tree)
 	}
 	return err
 }
@@ -55,10 +54,7 @@ func (s *SessionService) prepareWorktree(ctx context.Context, cmd command.WorkCo
 	if !s.checkouts.HasCheckout(ctx, tree.Folder) {
 		return tree, true, s.checkouts.AddWorktree(ctx, tree)
 	}
-	if !ledger.MadeWorktree(tree.Folder) {
-		return tree, false, apperror.Fail("not_ours", "%s is there already and cos did not make it", tree.Folder)
-	}
-	return tree, false, nil
+	return tree, false, ledger.CheckWorktree(tree)
 }
 
 // dropWorktree removes a new worktree that no session came to use. One that cannot go stays, as its files matter more.
@@ -70,9 +66,12 @@ func (s *SessionService) dropWorktree(ctx context.Context, tree domain.Worktree)
 }
 
 // restoreWorktree brings back the worktree of a closed session.
-func (s *SessionService) restoreWorktree(ctx context.Context, session *domain.Session) error {
-	if !session.HasWorktree() || s.checkouts.HasCheckout(ctx, session.Folder) {
+func (s *SessionService) restoreWorktree(ctx context.Context, ledger *domain.Ledger, session *domain.Session) error {
+	if !session.HasWorktree() {
 		return nil
+	}
+	if s.checkouts.HasCheckout(ctx, session.Folder) {
+		return ledger.CheckWorktree(session.Worktree(""))
 	}
 	repoFolder, err := s.checkouts.Find(ctx, session.Repo)
 	if err != nil {

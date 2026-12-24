@@ -57,6 +57,7 @@ Name a session to the user by its number, its pane, and its topic.
 | State | Whose turn |
 |---|---|
 | `blocked`, `ready`, `waiting`, `idle` | the user's: a permission, a merge, an answer, or a session that stopped without a word |
+| `exited` | the user's: Claude ended in that pane. Closing and reopening the session goes on with it |
 | `working` | Claude's |
 | `review`, `author`, `reply`, `merge` | someone else's |
 | `done` | over: it can be closed |

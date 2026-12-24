@@ -107,6 +107,7 @@ describe('turns', () => {
     expect(named('waiting')).toBe('mine: 결정해 주세요')
     expect(named('waiting', '', 'review')).toBe('mine: 리뷰 판단해 주세요')
     expect(named('waiting', 'ci', 'review')).toBe('mine: CI 실패')
+    expect(named('exited')).toBe('mine: Claude가 꺼졌어요')
     expect(named('working')).toBe('claude: 작업 중')
     expect(['review', 'author', 'reply', 'merge'].map(state => named(state))).toEqual([
       'other: 리뷰어 기다림',

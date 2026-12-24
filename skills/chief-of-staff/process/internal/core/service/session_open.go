@@ -45,7 +45,8 @@ func (s *SessionService) open(ctx context.Context, o opening, opened inport.Open
 	if resumed != "" {
 		err = s.resume(ctx, session, o.choice)
 	} else if err = s.start(ctx, session, o.choice); err != nil {
-		err = s.takeBack(ctx, session, err)
+		// The start may have failed because cos was interrupted. The pane has to go all the same.
+		err = s.takeBack(context.WithoutCancel(ctx), session, err)
 	}
 	if err != nil {
 		return err

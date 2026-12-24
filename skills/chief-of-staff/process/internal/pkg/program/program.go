@@ -9,13 +9,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"cos/internal/pkg/apperror"
 )
 
-// pipeLimit ends the wait for a child of the program that still holds its output.
-const pipeLimit = time.Second
+// endLimit is how long a program that is given up may take to end, and a child of it to let go of its output.
+const endLimit = time.Second
 
 type Call struct {
 	Args  []string
@@ -49,7 +50,9 @@ func Run(ctx context.Context, call Call) (Result, error) {
 	name := filepath.Base(call.Args[0])
 	cmd := exec.CommandContext(ctx, call.Args[0], call.Args[1:]...)
 	cmd.Env = append(os.Environ(), call.Env...)
-	cmd.WaitDelay = pipeLimit
+	// A program that is asked to end can clean up, as git does. One that does not listen is killed after the delay.
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.WaitDelay = endLimit
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

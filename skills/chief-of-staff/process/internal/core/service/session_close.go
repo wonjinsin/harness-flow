@@ -60,7 +60,7 @@ func (s *SessionService) Reopen(ctx context.Context, cmd command.ReopenCommand, 
 	if err != nil {
 		return err
 	}
-	if err := s.restoreWorktree(ctx, session); err != nil {
+	if err := s.restoreWorktree(ctx, ledger, session); err != nil {
 		return err
 	}
 	session, _, err = s.place(ctx, cmd.Caller, func(ledger *domain.Ledger, panes domain.Panes) (*domain.Session, error) {

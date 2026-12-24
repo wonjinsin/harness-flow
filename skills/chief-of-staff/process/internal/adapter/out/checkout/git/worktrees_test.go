@@ -130,6 +130,43 @@ func TestCheckouts_AddWorktree(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a branch that is checked out elsewhere is told", func(t *testing.T) {
+		_, repo := clone(t)
+		err := newCheckouts(repo).AddWorktree(ctx, domain.NewWorktree(repo, "trunk"))
+		if err == nil || !strings.Contains(err.Error(), "fatal: 'trunk' is already") {
+			t.Errorf("error %v", err)
+		}
+	})
+	t.Run("a worktree whose folder was deleted by hand is made again", func(t *testing.T) {
+		_, repo := clone(t)
+		tree := addWorktree(t, repo, "fix")
+		if err := os.RemoveAll(tree.Folder); err != nil {
+			t.Fatal(err)
+		}
+		addWorktree(t, repo, "fix")
+		if got := run(t, tree.Folder, "branch", "--show-current"); got != "fix" {
+			t.Errorf("on branch %s", got)
+		}
+	})
+	t.Run("a worktree that fails halfway is not left behind", func(t *testing.T) {
+		_, repo := clone(t)
+		hooks := t.TempDir()
+		if err := os.WriteFile(hooks+"/post-checkout", []byte("#!/bin/sh\nexit 3\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		run(t, repo, "config", "core.hooksPath", hooks)
+		tree := domain.NewWorktree(repo, "fix")
+		if err := newCheckouts(repo).AddWorktree(ctx, tree); err == nil || newCheckouts(repo).HasCheckout(ctx, tree.Folder) {
+			t.Errorf("error %v; the worktree is there", err)
+		}
+	})
+	t.Run("a worktree that is there already stays", func(t *testing.T) {
+		_, repo := clone(t)
+		tree := addWorktree(t, repo, "fix")
+		if err := newCheckouts(repo).AddWorktree(ctx, tree); err == nil || !newCheckouts(repo).HasCheckout(ctx, tree.Folder) {
+			t.Errorf("error %v; the worktree is gone", err)
+		}
+	})
 	t.Run("an origin that cannot be reached is a failure", func(t *testing.T) {
 		origin, repo := clone(t)
 		if err := os.RemoveAll(origin); err != nil {
@@ -186,6 +223,23 @@ func TestCheckouts_RemoveWorktree(t *testing.T) {
 		}
 		if err := newCheckouts(repo).RemoveWorktree(ctx, untracked.Folder); err == nil {
 			t.Error("the removal was forced")
+		}
+	})
+	t.Run("new files count also where git is told not to show them", func(t *testing.T) {
+		_, repo := clone(t)
+		run(t, repo, "config", "status.showUntrackedFiles", "no")
+		tree := addWorktree(t, repo, "fix")
+		if err := os.WriteFile(tree.Folder+"/new", nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := branchOf(t, repo, tree); got != "" {
+			t.Errorf("it can go with its branch %q", got)
+		}
+		if count, err := newCheckouts(repo).CountUncommitted(ctx, tree.Folder); err != nil || count != 1 {
+			t.Errorf("CountUncommitted() = %d, %v; want 1", count, err)
+		}
+		if err := newCheckouts(repo).RemoveWorktree(ctx, tree.Folder); err == nil {
+			t.Error("the new file is gone")
 		}
 	})
 }

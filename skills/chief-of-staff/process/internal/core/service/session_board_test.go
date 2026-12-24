@@ -46,6 +46,37 @@ func TestSessionService_List(t *testing.T) {
 			t.Errorf("rows %+v", rows)
 		}
 	})
+	t.Run("a session whose claude ended is still shown", func(t *testing.T) {
+		w := newWorld(t)
+		id := ask(t, w, askFrom(mainPane))
+		list(t, w)
+		delete(w.agents, id)
+		rows := list(t, w)
+		if len(rows) != 1 || rows[0].Number != 1 || rows[0].State != "exited" || rows[0].Session.SessionID != "id-"+id {
+			t.Fatalf("rows %+v", rows)
+		}
+		since := rows[0].Session.Since
+		if again := list(t, w); !again[0].Session.Since.Equal(since) {
+			t.Error("the time it ended moves")
+		}
+	})
+	t.Run("a session that is opened again only takes its number while claude starts", func(t *testing.T) {
+		w := newWorld(t)
+		id := ask(t, w, askFrom(mainPane))
+		list(t, w)
+		cmd := command.CloseCommand{Targets: []string{id}}
+		if err := w.service().Close(context.Background(), cmd, func(string) {}); err != nil {
+			t.Fatal(err)
+		}
+		w.onStart = func(domain.Launch) {
+			if rows := list(t, w); len(rows) != 0 {
+				t.Errorf("rows %+v", rows)
+			}
+		}
+		if _, err := reopen(w, id); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("a closed session is shown for three days when it can be resumed", func(t *testing.T) {
 		w := newWorld(t)
 		threeDays := 3 * 24 * time.Hour

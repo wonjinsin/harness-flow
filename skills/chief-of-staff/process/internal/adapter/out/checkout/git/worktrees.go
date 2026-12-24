@@ -17,6 +17,10 @@ const (
 	networkLimit = 60 * time.Second
 	addLimit     = 110 * time.Second
 	excluded     = "/" + domain.WorktreesFolder + "/"
+	// untracked makes git tell of new files whatever the user configured. They would be lost without a word.
+	untracked = "--untracked-files=normal"
+	// refused is the exit code of a git that would not do it.
+	refused = 128
 )
 
 func (c *Checkouts) HasCheckout(_ context.Context, folder string) bool {
@@ -24,6 +28,7 @@ func (c *Checkouts) HasCheckout(_ context.Context, folder string) bool {
 	return err == nil
 }
 
+// AddWorktree leaves nothing behind when it fails.
 func (c *Checkouts) AddWorktree(ctx context.Context, tree domain.Worktree) error {
 	if isName, err := answers(ctx, tree.RepoFolder, "check-ref-format", "refs/heads/"+tree.Branch); err != nil {
 		return err
@@ -37,15 +42,30 @@ func (c *Checkouts) AddWorktree(ctx context.Context, tree domain.Worktree) error
 	if err != nil {
 		return err
 	}
-	args := []string{"worktree", "add", tree.Folder, tree.Branch}
+	if _, err := os.Stat(tree.Folder); os.IsNotExist(err) {
+		// git still knows a worktree whose folder was deleted by hand, and would not make it again.
+		_, _ = answers(ctx, tree.RepoFolder, "worktree", "remove", tree.Folder)
+	}
+	args := []string{"worktree", "add", "--quiet", tree.Folder, tree.Branch}
 	if !isThere {
 		start, err := fetchStart(ctx, tree)
 		if err != nil {
 			return err
 		}
-		args = []string{"worktree", "add", "--no-track", "-b", tree.Branch, tree.Folder, start}
+		args = []string{"worktree", "add", "--quiet", "--no-track", "-b", tree.Branch, tree.Folder, start}
 	}
-	_, err = program.Output(ctx, inside(tree.RepoFolder, addLimit, args...))
+	call := inside(tree.RepoFolder, addLimit, args...)
+	result, err := program.Run(ctx, call)
+	if err == nil && result.ExitCode == 0 {
+		return nil
+	}
+	// git cleans up when it refuses. What a failed hook or the time limit leaves is a worktree that nobody knows.
+	if err != nil || result.ExitCode != refused {
+		_ = c.RemoveWorktree(context.WithoutCancel(ctx), tree.Folder)
+	}
+	if err == nil {
+		err = program.Failure(call, result)
+	}
 	return err
 }
 
@@ -98,7 +118,7 @@ func fetchStart(ctx context.Context, tree domain.Worktree) (string, error) {
 }
 
 func (c *Checkouts) CountUncommitted(ctx context.Context, folder string) (int, error) {
-	files, err := run(ctx, folder, "--no-optional-locks", "status", "--porcelain")
+	files, err := run(ctx, folder, "--no-optional-locks", "status", "--porcelain", untracked)
 	if err != nil || files == "" {
 		return 0, err
 	}
@@ -108,7 +128,7 @@ func (c *Checkouts) CountUncommitted(ctx context.Context, folder string) (int, e
 // RemovableBranch counts ignored files too: git removes them with the worktree without a word. Commits without a
 // branch would be lost as well.
 func (c *Checkouts) RemovableBranch(ctx context.Context, folder string) (string, error) {
-	files, err := run(ctx, folder, "--no-optional-locks", "status", "--porcelain", "--ignored")
+	files, err := run(ctx, folder, "--no-optional-locks", "status", "--porcelain", untracked, "--ignored")
 	if err != nil || files != "" {
 		return "", err
 	}
@@ -120,7 +140,8 @@ func (c *Checkouts) RemoveWorktree(ctx context.Context, folder string) error {
 	if err != nil {
 		return err
 	}
-	_, err = program.Output(ctx, inside(main, addLimit, "worktree", "remove", folder))
+	showAll := "status.showUntrackedFiles=normal"
+	_, err = program.Output(ctx, inside(main, addLimit, "-c", showAll, "worktree", "remove", folder))
 	return err
 }
 

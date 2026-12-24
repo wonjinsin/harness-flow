@@ -38,6 +38,7 @@ const BY_STATE: Record<string, Turn> = {
   ready: turn('mine', 'merge 해도 돼요', 'CI가 통과했고 걸리는 것이 없어요', PINK, 1),
   waiting: WAITING,
   idle: turn('mine', '멈췄어요', '말없이 멈췄어요', ORANGE, 3),
+  exited: turn('mine', 'Claude가 꺼졌어요', '닫고 다시 열면 이어서 해요', ORANGE, 3),
   working: turn('claude', '작업 중', '기다리면 돼요', CYAN),
   review: turn('other', '리뷰어 기다림', '내 PR이 리뷰를 기다려요', PURPLE),
   author: turn('other', '작성자 기다림', '내 리뷰에 작성자가 답할 차례예요', PURPLE),

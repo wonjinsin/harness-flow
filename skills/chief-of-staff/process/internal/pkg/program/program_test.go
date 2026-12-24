@@ -2,6 +2,7 @@ package program_test
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -34,4 +35,15 @@ func TestOutput(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a program that is given up can clean up", func(t *testing.T) {
+		mark := t.TempDir() + "/cleaned"
+		script := "trap 'touch " + mark + "; exit' TERM; while :; do sleep 0.05; done"
+		_, err := program.Output(context.Background(), program.Call{
+			Args:  []string{"sh", "-c", script},
+			Limit: 300 * time.Millisecond,
+		})
+		if _, missing := os.Stat(mark); missing != nil || !apperror.Has(err, "program_hung") {
+			t.Errorf("Output() = %v; cleaned up: %v", err, missing == nil)
+		}
+	})
 }
