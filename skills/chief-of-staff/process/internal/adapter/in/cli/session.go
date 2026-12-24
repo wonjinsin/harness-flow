@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"cos/internal/core/domain"
 	"cos/internal/core/port/in/command"
@@ -109,7 +110,34 @@ func (c *CLI) check(ctx context.Context, args []string) error {
 	if len(args) > 0 {
 		return errUsage
 	}
-	return c.sessions.Check(ctx)
+	news, late, err := c.sessions.Check(ctx)
+	if err != nil {
+		return err
+	}
+	return c.sayJSON(newCheckView(news, late))
+}
+
+func (c *CLI) pr(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return errUsage
+	}
+	for _, url := range args {
+		if err := checkPull(url); err != nil {
+			return err
+		}
+	}
+	kind, err := c.sessions.Own(ctx, command.OwnCommand{Caller: c.caller, URLs: args})
+	if err == nil && kind == "" {
+		c.say(notOurs)
+	}
+	return err
+}
+
+func (c *CLI) told(ctx context.Context, args []string) error {
+	if len(args) < 2 {
+		return errUsage
+	}
+	return c.sessions.Told(ctx, command.ToldCommand{PaneID: args[0], NeedIDs: args[1:]})
 }
 
 func (c *CLI) list(ctx context.Context, args []string) error {
@@ -122,7 +150,7 @@ func (c *CLI) list(ctx context.Context, args []string) error {
 		return err
 	}
 	if isJSON {
-		return c.sayJSON(newRowViews(rows))
+		return c.sayJSON(newRowViews(rows, time.Now()))
 	}
 	for _, row := range rows {
 		c.say(strings.Join(columns(row), "\t"))
@@ -145,5 +173,9 @@ func columns(row *domain.Row) []string {
 	if s.Note != "" && s.Note != s.Title {
 		words = strings.TrimPrefix(words+" · "+s.Note, " · ")
 	}
-	return []string{number, s.PaneID, row.State, string(s.Kind), s.Repo, words, s.SessionID}
+	var urls []string
+	for _, p := range s.Pulls {
+		urls = append(urls, p.URL)
+	}
+	return []string{number, s.PaneID, row.State, string(s.Kind), s.Repo, words, s.SessionID, strings.Join(urls, " ")}
 }

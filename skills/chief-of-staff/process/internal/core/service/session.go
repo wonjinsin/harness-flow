@@ -13,6 +13,7 @@ type SessionDependencies struct {
 	Terminal          outport.Terminal
 	RuleProvider      outport.RuleProvider
 	Checkouts         outport.Checkouts
+	PullProvider      outport.PullProvider
 }
 
 type SessionService struct {
@@ -21,6 +22,7 @@ type SessionService struct {
 	terminal          outport.Terminal
 	ruleProvider      outport.RuleProvider
 	checkouts         outport.Checkouts
+	pullProvider      outport.PullProvider
 }
 
 var _ inport.SessionUseCase = (*SessionService)(nil)
@@ -32,5 +34,6 @@ func NewSessionService(d SessionDependencies) *SessionService {
 		terminal:          d.Terminal,
 		ruleProvider:      d.RuleProvider,
 		checkouts:         d.Checkouts,
+		pullProvider:      d.PullProvider,
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"cos/internal/adapter/in/cli"
 	"cos/internal/adapter/out/checkout/git"
 	"cos/internal/adapter/out/persistence/jsonfile"
+	"cos/internal/adapter/out/pulls/github"
 	"cos/internal/adapter/out/rules/textfile"
 	"cos/internal/adapter/out/terminal/herdr"
 	"cos/internal/config"
@@ -37,6 +38,7 @@ func run() int {
 		Terminal:          herdr.NewTerminal(),
 		RuleProvider:      textfile.NewRuleProvider(cfg.StateFolder),
 		Checkouts:         git.NewCheckouts(cfg.ReposRoot, cfg.SkillFolder),
+		PullProvider:      github.NewPullProvider(),
 	})
 	return cli.New(cli.Dependencies{
 		Sessions: sessions,

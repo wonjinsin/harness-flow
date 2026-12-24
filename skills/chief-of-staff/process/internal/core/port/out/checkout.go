@@ -13,6 +13,8 @@ type Checkouts interface {
 	HasCheckout(ctx context.Context, folder string) bool
 	// AddWorktree checks out the branch. A branch that is new starts at the newest commit of the default branch.
 	AddWorktree(ctx context.Context, tree domain.Worktree) error
+	// CountUncommitted returns how many files of a worktree are changed or new.
+	CountUncommitted(ctx context.Context, folder string) (int, error)
 	// RemovableBranch returns the branch of a worktree, or "" when files or commits would be lost with the worktree.
 	RemovableBranch(ctx context.Context, folder string) (string, error)
 	// RemoveWorktree never forces, and keeps the branch.

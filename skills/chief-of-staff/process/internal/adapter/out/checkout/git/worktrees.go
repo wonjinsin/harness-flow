@@ -97,6 +97,14 @@ func fetchStart(ctx context.Context, tree domain.Worktree) (string, error) {
 	return remote, err
 }
 
+func (c *Checkouts) CountUncommitted(ctx context.Context, folder string) (int, error) {
+	files, err := run(ctx, folder, "--no-optional-locks", "status", "--porcelain")
+	if err != nil || files == "" {
+		return 0, err
+	}
+	return strings.Count(files, "\n") + 1, nil
+}
+
 // RemovableBranch counts ignored files too: git removes them with the worktree without a word. Commits without a
 // branch would be lost as well.
 func (c *Checkouts) RemovableBranch(ctx context.Context, folder string) (string, error) {

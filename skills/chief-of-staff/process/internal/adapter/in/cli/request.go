@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -48,6 +49,15 @@ func readRequest(path, root string) (string, error) {
 		return "", apperror.Fail("request_refused", "refused: %s is empty or contains NUL", real)
 	}
 	return text, nil
+}
+
+var pullLink = regexp.MustCompile(`\Ahttps://github\.com/[\w.-]+/[\w.-]+/pull/\d+\z`)
+
+func checkPull(link string) error {
+	if !pullLink.MatchString(link) {
+		return apperror.Fail("no_pull_link", "%s is not a link to a pull request", link)
+	}
+	return nil
 }
 
 // checkPlace returns the real path of the open file when it is a plain file in a scratchpad.

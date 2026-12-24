@@ -47,3 +47,15 @@ type ReportCommand struct {
 	Phase  domain.Phase
 	Note   string
 }
+
+// OwnCommand names the pull requests that the session in the pane of the caller works on.
+type OwnCommand struct {
+	Caller string
+	URLs   []string
+}
+
+// ToldCommand names what the session in the pane was told, by the IDs that Check gave.
+type ToldCommand struct {
+	PaneID  string
+	NeedIDs []string
+}

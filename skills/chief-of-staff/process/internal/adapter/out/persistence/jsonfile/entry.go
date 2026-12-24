@@ -3,6 +3,8 @@ package jsonfile
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
+	"slices"
 	"time"
 
 	"cos/internal/core/domain"
@@ -26,8 +28,14 @@ type entry struct {
 	Stage   domain.Phase `json:"stage,omitempty"`
 	Session string       `json:"session,omitempty"`
 	Active  int64        `json:"active,omitempty"`
-	State   string       `json:"state,omitempty"`
-	Since   int64        `json:"since,omitempty"`
+	Pulls   pulls        `json:"pulls,omitempty"`
+	// Told is null in a session whose pull requests nobody looked at, and [] when it was told nothing.
+	Told        []string `json:"told,omitzero"`
+	ToldAt      int64    `json:"told_at,omitempty"`
+	Uncommitted int      `json:"uncommitted,omitempty"`
+	State       string   `json:"state,omitempty"`
+	Why         string   `json:"why,omitempty"`
+	Since       int64    `json:"since,omitempty"`
 }
 
 type entries []*entry
@@ -36,19 +44,24 @@ func encode(ledger *domain.Ledger) ([]byte, error) {
 	stored := file{Sessions: entries{}}
 	for _, s := range ledger.Sessions {
 		stored.Sessions = append(stored.Sessions, &entry{
-			Pane:    s.PaneID,
-			Kind:    s.Kind,
-			Repo:    s.Repo,
-			Folder:  s.Folder,
-			Branch:  s.Branch,
-			Title:   s.Title,
-			Note:    s.Note,
-			Phase:   s.Phase,
-			Stage:   s.Stage,
-			Session: s.SessionID,
-			Active:  seconds(s.ActiveAt),
-			State:   s.State,
-			Since:   seconds(s.Since),
+			Pane:        s.PaneID,
+			Kind:        s.Kind,
+			Repo:        s.Repo,
+			Folder:      s.Folder,
+			Branch:      s.Branch,
+			Title:       s.Title,
+			Note:        s.Note,
+			Phase:       s.Phase,
+			Stage:       s.Stage,
+			Session:     s.SessionID,
+			Active:      seconds(s.ActiveAt),
+			Pulls:       newPulls(s.Pulls),
+			Told:        idsOf(s.Told),
+			ToldAt:      seconds(s.ToldAt),
+			Uncommitted: s.Uncommitted,
+			State:       s.State,
+			Why:         s.Why,
+			Since:       seconds(s.Since),
 		})
 	}
 	var text bytes.Buffer
@@ -67,21 +80,44 @@ func decode(text []byte) (*domain.Ledger, error) {
 	ledger := &domain.Ledger{}
 	for _, e := range stored.Sessions {
 		ledger.Add(e.Pane, &domain.Session{
-			Kind:      e.Kind,
-			Repo:      e.Repo,
-			Folder:    e.Folder,
-			Branch:    e.Branch,
-			Title:     e.Title,
-			Note:      e.Note,
-			Phase:     e.Phase,
-			Stage:     e.Stage,
-			SessionID: e.Session,
-			ActiveAt:  moment(e.Active),
-			State:     e.State,
-			Since:     moment(e.Since),
+			Kind:        e.Kind,
+			Repo:        e.Repo,
+			Folder:      e.Folder,
+			Branch:      e.Branch,
+			Title:       e.Title,
+			Note:        e.Note,
+			Phase:       e.Phase,
+			Stage:       e.Stage,
+			SessionID:   e.Session,
+			ActiveAt:    moment(e.Active),
+			Pulls:       e.Pulls.toDomain(),
+			Told:        setOf(e.Told),
+			ToldAt:      moment(e.ToldAt),
+			Uncommitted: e.Uncommitted,
+			State:       e.State,
+			Why:         e.Why,
+			Since:       moment(e.Since),
 		})
 	}
 	return ledger, nil
+}
+
+func idsOf(told map[string]bool) []string {
+	if told == nil {
+		return nil
+	}
+	return append([]string{}, slices.Sorted(maps.Keys(told))...)
+}
+
+func setOf(ids []string) map[string]bool {
+	if ids == nil {
+		return nil
+	}
+	told := map[string]bool{}
+	for _, id := range ids {
+		told[id] = true
+	}
+	return told
 }
 
 func seconds(t time.Time) int64 {

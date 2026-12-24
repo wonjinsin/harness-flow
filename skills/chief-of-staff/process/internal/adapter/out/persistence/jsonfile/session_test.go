@@ -59,6 +59,18 @@ func TestSessionProvider_Load(t *testing.T) {
 			t.Errorf("came back as\n%+v; want\n%+v", got, want)
 		}
 	})
+	t.Run("nothing told is not the same as nobody looked", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "ledger.json")
+		for id, told := range map[string]map[string]bool{"w1:p2": nil, "w1:p3": {}} {
+			update(t, path, func(l *domain.Ledger) error {
+				l.Add(id, &domain.Session{Told: told})
+				return nil
+			})
+			if got := load(t, path).Find(id).Told; (got == nil) != (told == nil) || len(got) != 0 {
+				t.Errorf("%#v came back as %#v", told, got)
+			}
+		}
+	})
 	t.Run("the sessions come back in the order they were opened", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "ledger.json")
 		for _, id := range []string{"w1:p9", "w1:p1", "w1:p5"} {
@@ -88,7 +100,17 @@ func fullSession() *domain.Session {
 	return &domain.Session{
 		Kind: domain.Ask, Repo: "api", Folder: "/repos/api", Branch: "fix/a", Title: "왜 <b> & c", Note: "A or B?",
 		Phase: domain.Waiting, Stage: domain.Build, SessionID: "abc", ActiveAt: time.Unix(1000, 0),
-		State: "waiting", Since: time.Unix(900, 0),
+		State: "waiting", Why: "comments", Since: time.Unix(900, 0),
+		Told: map[string]bool{"ci abc": true, "c1": true}, ToldAt: time.Unix(950, 0), Uncommitted: 2,
+		Pulls: domain.Pulls{
+			{URL: "https://github.com/me/api/pull/1", State: domain.Unread},
+			{
+				URL: "https://github.com/me/api/pull/2", State: domain.Open, IsDraft: true, Checks: domain.ChecksFailed,
+				Conflict: domain.No, Approved: []string{"alice"}, NeedsApproval: true, HasEnoughApprovals: true,
+				Comments: map[string]int{"bob": 2}, OpenPosts: []string{"c1", "c2"}, HasLateComment: true,
+				AskedAt: time.Unix(800, 0), Head: "abc", HeadSeenAt: time.Unix(700, 0),
+			},
+		},
 	}
 }
 

@@ -56,7 +56,9 @@ func (c *CLI) actions() actions {
 		{"reopen", `<pane>`, c.reopen},
 		{"focus", `<number or pane> [--release]`, c.focus},
 		{"status", `<design|build|pr|waiting|author|reply|merge|done> "<note>"`, c.status},
+		{"pr", `<pull request URL>...`, c.pr},
 		{"check", ``, c.check},
+		{"told", `<pane> <need id>...`, c.told},
 		{"list", `[--json]`, c.list},
 	}
 }

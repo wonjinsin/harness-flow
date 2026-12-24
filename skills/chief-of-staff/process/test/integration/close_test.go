@@ -15,7 +15,7 @@ func TestClose(t *testing.T) {
 		pane := h.ok("ask", "api", h.request("why?"), "why")
 		equal(t, h.ok("close", "1"), pane)
 		equal(t, len(h.calls("pane", "close", pane)), 1)
-		equal(t, h.ok("list"), strings.Join([]string{"-", pane, "closed", "ask", "api", "why", "id-" + pane}, "\t"))
+		equal(t, h.ok("list"), strings.Join([]string{"-", pane, "closed", "ask", "api", "why", "id-" + pane, ""}, "\t"))
 	})
 	t.Run("close refuses a pane cos did not open", func(t *testing.T) {
 		h := newHome(t)
@@ -39,7 +39,7 @@ func TestReopen(t *testing.T) {
 		pane := h.ok("reopen", old)
 		start := h.calls("agent", "start")[1]
 		equal(t, start[slices.Index(start, "--resume")+1], "id-"+old)
-		equal(t, h.ok("list"), strings.Join([]string{"1", pane, "idle", "ask", "api", "why", "id-" + old}, "\t"))
+		equal(t, h.ok("list"), strings.Join([]string{"1", pane, "idle", "ask", "api", "why", "id-" + old, ""}, "\t"))
 	})
 	t.Run("reopen waits until the shell of the new pane is ready", func(t *testing.T) {
 		h := newHome(t)

@@ -20,9 +20,12 @@ const mainPane = "w1:p1"
 var binary string
 
 func TestMain(m *testing.M) {
-	// The folder of a test holds a link named herdr to this very program.
-	if filepath.Base(os.Args[0]) == "herdr" {
+	// The folder of a test holds links named herdr and gh to this very program.
+	switch filepath.Base(os.Args[0]) {
+	case "herdr":
 		os.Exit(runFakeHerdr(os.Getenv("FAKE_HERDR"), os.Args[1:]))
+	case "gh":
+		os.Exit(runFakeGH(os.Getenv("FAKE_GH"), os.Args[1:]))
 	}
 	binary, _ = filepath.Abs("../../bin/cos-test")
 	build := exec.Command("go", "build", "-o", binary, "cos/cmd/cos")
@@ -59,6 +62,7 @@ func newHome(t *testing.T) *home {
 	self, err := os.Executable()
 	check(t, err)
 	check(t, os.Symlink(self, root+"/bin/herdr"))
+	check(t, os.Symlink(self, root+"/bin/gh"))
 	check(t, os.Symlink(binary, root+"/bin/cos"))
 	h.env = map[string]string{
 		"PATH":           root + "/bin:/usr/bin:/bin",
@@ -66,6 +70,7 @@ func newHome(t *testing.T) *home {
 		"HERDR_PANE_ID":  mainPane,
 		"COS_REPOS_ROOT": h.repos,
 		"FAKE_HERDR":     root + "/herdr.json",
+		"FAKE_GH":        root + "/gh.json",
 	}
 	main := &herdrTab{ID: "w1:t1", Label: "1", Panes: []*herdrPane{{ID: mainPane, Width: 200, Height: 60}}}
 	(&herdrState{Tabs: []*herdrTab{main}, LastPane: 1}).write(h.env["FAKE_HERDR"])

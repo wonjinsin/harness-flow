@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 const (
 	keptFor    = 3 * 24 * time.Hour
@@ -18,10 +21,16 @@ const (
 // Everything that differs between the kinds is in this table.
 var kinds = map[Kind]struct {
 	takesSeat bool
-	choice    Choice
+	// ownsPulls makes its pull requests mine: the session hears their news and waits for their merge.
+	ownsPulls bool
+	// hearsOldComments makes a comment from before the session took the pull request news too.
+	hearsOldComments bool
+	// mergeAnswers makes the merge the answer to what the session last asked.
+	mergeAnswers bool
+	choice       Choice
 }{
-	Ask:  {takesSeat: true},
-	Work: {},
+	Ask:  {takesSeat: true, ownsPulls: true},
+	Work: {ownsPulls: true, hearsOldComments: true, mergeAnswers: true},
 }
 
 // Choice is the model and the effort of a session; an empty field leaves it to the default.
@@ -45,18 +54,30 @@ func (c Choice) Over(defaults Choice) Choice {
 type Phase string
 
 const (
-	Design      Phase = "design"
-	Build       Phase = "build"
-	InPull      Phase = "pr"
-	Working     Phase = "working"
-	Waiting     Phase = "waiting"
-	Author      Phase = "author"
-	Reply       Phase = "reply"
-	Merge       Phase = "merge"
-	Done        Phase = "done"
-	stateIdle         = "idle"
-	StateClosed       = "closed"
+	Design  Phase = "design"
+	Build   Phase = "build"
+	InPull  Phase = "pr"
+	Working Phase = "working"
+	Waiting Phase = "waiting"
+	Author  Phase = "author"
+	Reply   Phase = "reply"
+	Merge   Phase = "merge"
+	Done    Phase = "done"
 )
+
+// The states that are not a phase, and why a session waits or is done.
+const (
+	StateClosed    = "closed"
+	stateIdle      = "idle"
+	stateReady     = "ready"
+	stateReview    = "review"
+	whyUncommitted = "uncommitted"
+	whyMerged      = "merged"
+	whyClosed      = "closed"
+)
+
+// aboutToWork is how long a session that was told something may take to start.
+const aboutToWork = 30 * time.Second
 
 // IsReportable reports whether a session may say the phase. Working is what cos concludes, not what is said.
 func (p Phase) IsReportable() bool {
@@ -82,8 +103,16 @@ type Session struct {
 	Stage     Phase
 	SessionID string
 	ActiveAt  time.Time
-	State     string
-	Since     time.Time
+	Pulls     Pulls
+	// Told holds the needs of its pull requests that the session heard. Nil means that nobody looked at them yet, and
+	// what is there at the first look is known already.
+	Told        map[string]bool
+	ToldAt      time.Time
+	Uncommitted int
+	State       string
+	// Why says what a waiting session waits for, or how a done one ended. It is empty when the session said it.
+	Why   string
+	Since time.Time
 }
 
 // NewSession makes a session that has not been given a pane yet.
@@ -114,33 +143,78 @@ func (s *Session) Close(pane *Pane, now time.Time) {
 	if pane == nil {
 		return
 	}
+	s.Meet(pane)
+	s.ActiveAt = now
+}
+
+// Meet keeps the ID of the conversation in the pane. It is not there yet right after Claude started.
+func (s *Session) Meet(pane *Pane) {
 	if pane.SessionID != "" {
 		s.SessionID = pane.SessionID
 	}
-	s.ActiveAt = now
 }
 
 // Observe takes in what the terminal shows of an open session.
 func (s *Session) Observe(pane *Pane, now time.Time) {
-	if state := s.judge(pane.Status); state != s.State {
-		s.State, s.Since = state, now
+	if state, why := s.judge(pane.Status, now); state != s.State || why != s.Why {
+		s.State, s.Why, s.Since = state, why, now
 	}
-	if pane.SessionID != "" {
-		s.SessionID = pane.SessionID
-	}
+	s.Meet(pane)
 	if now.Sub(s.ActiveAt) >= activeStep {
 		s.ActiveAt = now
 	}
 }
 
-func (s *Session) judge(status string) string {
-	if status == "working" || status == "blocked" {
-		return status
+func (s *Session) judge(status string, now time.Time) (state, why string) {
+	switch {
+	case status == "working" || status == "blocked":
+		return status, ""
+	case now.Sub(s.ToldAt) < aboutToWork || len(s.News(now)) > 0:
+		return string(Working), ""
+	case kinds[s.Kind].ownsPulls && s.Stage == InPull:
+		return s.judgePulls(now)
+	case s.Phase == Working:
+		return stateIdle, ""
 	}
-	if s.Phase == Working {
-		return stateIdle
+	return string(s.Phase), ""
+}
+
+// judgePulls tells whose turn it is. What can be merged and what the session asks come before what is wrong.
+func (s *Session) judgePulls(now time.Time) (state, why string) {
+	has := func(is func(*Pull) bool) bool { return slices.ContainsFunc(s.Pulls, is) }
+	switch {
+	case has(func(p *Pull) bool { return p.IsReady(now) }):
+		return stateReady, ""
+	case s.Phase == Waiting:
+		return string(Waiting), ""
+	case has(func(p *Pull) bool { return p.HasLateComment }):
+		return string(Waiting), string(NeedsReply)
+	case s.Pulls.areOver():
+		return s.judgeOver()
 	}
-	return string(s.Phase)
+	for _, kind := range []NeedKind{NeedsReply, NeedsRebase, NeedsFix} {
+		if has(func(p *Pull) bool { return p.State == Open && s.isBlockedBy(p, kind, now) }) {
+			return string(Waiting), string(kind)
+		}
+	}
+	return stateReview, ""
+}
+
+// isBlockedBy leaves out comments whose reviewer may still be writing, unless the session heard of some already.
+func (s *Session) isBlockedBy(p *Pull, kind NeedKind, now time.Time) bool {
+	isHeld := kind == NeedsReply && p.isHeld(now)
+	return slices.ContainsFunc(p.needs(now), func(n *Need) bool { return n.Kind == kind && (!isHeld || s.Told[n.ID]) })
+}
+
+// judgeOver tells how a session ended whose pull requests are all over.
+func (s *Session) judgeOver() (state, why string) {
+	if s.Uncommitted > 0 {
+		return string(Waiting), whyUncommitted
+	}
+	if slices.ContainsFunc(s.Pulls, func(p *Pull) bool { return p.State != Merged }) {
+		return string(Done), whyClosed
+	}
+	return string(Done), whyMerged
 }
 
 type Sessions []*Session

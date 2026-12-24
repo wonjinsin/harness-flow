@@ -23,6 +23,12 @@ type SessionUseCase interface {
 	Focus(ctx context.Context, cmd command.FocusCommand) error
 	// Report returns the kind of the session that reported, or "" in a pane that cos did not open.
 	Report(ctx context.Context, cmd command.ReportCommand) (domain.Kind, error)
-	Check(ctx context.Context) error
+	// Own makes pull requests the work of the session in the pane of the caller, and returns its kind like Report.
+	Own(ctx context.Context, cmd command.OwnCommand) (domain.Kind, error)
+	// Told remembers what a session was told, so that it is no news any more.
+	Told(ctx context.Context, cmd command.ToldCommand) error
+	// Check asks GitHub about the pull requests of the sessions and removes old worktrees. It returns what open sessions
+	// have not heard yet, and the closed ones that got a comment.
+	Check(ctx context.Context) (news, late domain.NewsList, err error)
 	List(ctx context.Context, caller string) (domain.Rows, error)
 }

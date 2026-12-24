@@ -19,7 +19,7 @@ func TestAsk(t *testing.T) {
 		pane := h.ok("ask", "api", h.request("왜 \"$HOME\"?\n\n둘째 줄"), "why")
 		equal(t, h.calls("agent", "prompt"), [][]string{{"agent", "prompt", pane, "왜 \"$HOME\"?\n\n둘째 줄"}})
 		equal(t, h.calls("pane", "run"), [][]string{{"pane", "run", pane, "cd '" + h.repos + "/api'"}})
-		equal(t, h.ok("list"), strings.Join([]string{"1", pane, "idle", "ask", "api", "why", "id-" + pane}, "\t"))
+		equal(t, h.ok("list"), strings.Join([]string{"1", pane, "idle", "ask", "api", "why", "id-" + pane, ""}, "\t"))
 	})
 	t.Run("ask rules run cos status before the last message", func(t *testing.T) {
 		h := newHome(t)

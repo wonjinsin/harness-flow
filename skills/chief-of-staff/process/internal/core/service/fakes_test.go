@@ -40,6 +40,10 @@ type world struct {
 	checkouts map[string]string
 	made      []string
 	isDirty   bool
+	files     int
+	pulls     domain.Pulls
+	asked     [][]string
+	onLook    func()
 }
 
 func newWorld(t *testing.T) *world {
@@ -63,6 +67,7 @@ func (w *world) service() *service.SessionService {
 		Terminal:          w,
 		RuleProvider:      w,
 		Checkouts:         w,
+		PullProvider:      w,
 	})
 }
 
@@ -75,6 +80,13 @@ func (w *world) add(paneID string, kind domain.Kind, change func(*domain.Session
 	}
 	w.ledger.Add(paneID, s)
 	return s
+}
+
+// openPane puts a pane in a tab of its own.
+func (w *world) openPane(paneID string) {
+	number := len(w.tabs) + 1
+	tab := domain.Tab{ID: fmt.Sprintf("w1:t%d", number), Label: fmt.Sprintf("cos %d", number), Number: number}
+	w.tabs = append(w.tabs, &fakeTab{tab, map[string]domain.Rect{paneID: area}})
 }
 
 func (w *world) labels() []string {
@@ -145,6 +157,27 @@ func (w *world) RemovableBranch(_ context.Context, folder string) (string, error
 		return "", nil
 	}
 	return w.checkouts[folder], nil
+}
+
+func (w *world) CountUncommitted(_ context.Context, folder string) (int, error) {
+	if w.isLocked {
+		w.t.Error("files are counted under the ledger lock")
+	}
+	if w.checkouts[folder] == "" {
+		return 0, apperror.Fail("program_failed", "git: cannot change to %s", folder)
+	}
+	return w.files, nil
+}
+
+func (w *world) Look(_ context.Context, urls []string) (domain.Pulls, error) {
+	if w.isLocked {
+		w.t.Error("github is asked under the ledger lock")
+	}
+	w.asked = append(w.asked, urls)
+	if w.onLook != nil {
+		w.onLook()
+	}
+	return w.pulls, w.refuses["look"]
 }
 
 func (w *world) RemoveWorktree(_ context.Context, folder string) error {

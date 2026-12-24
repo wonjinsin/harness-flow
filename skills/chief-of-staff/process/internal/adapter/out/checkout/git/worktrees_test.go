@@ -49,6 +49,19 @@ func clone(t *testing.T) (origin, repo string) {
 	return origin, repo
 }
 
+func TestCheckouts_CountUncommitted(t *testing.T) {
+	t.Parallel()
+	_, repo := clone(t)
+	for _, name := range []string{"new", "first"} {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte("changed\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count, err := newCheckouts(repo).CountUncommitted(ctx, repo); err != nil || count != 2 {
+		t.Errorf("CountUncommitted() = %d, %v; want 2", count, err)
+	}
+}
+
 func newCheckouts(repo string) *git.Checkouts { return git.NewCheckouts(filepath.Dir(repo), repo) }
 
 func addWorktree(t *testing.T, repo, branch string) domain.Worktree {

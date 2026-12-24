@@ -139,7 +139,7 @@ func TestSessionService_Check_worktrees(t *testing.T) {
 	t.Parallel()
 	check := func(t *testing.T, w *world) {
 		t.Helper()
-		if err := w.service().Check(context.Background()); err != nil {
+		if _, _, err := w.service().Check(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}

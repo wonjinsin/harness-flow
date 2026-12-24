@@ -135,6 +135,7 @@ type Row struct {
 	Number  int
 	Emoji   string
 	State   string
+	Why     string
 	Session *Session
 }
 
@@ -155,7 +156,7 @@ func (l *Ledger) Observe(panes Panes, seats Seats, now time.Time) Rows {
 		}
 		if pane := panes.Find(s.PaneID); pane.Agent != "" {
 			s.Observe(pane, now)
-			open = append(open, &Row{Number: number, Emoji: pane.Emoji, State: s.State, Session: s})
+			open = append(open, &Row{Number: number, Emoji: pane.Emoji, State: s.State, Why: s.Why, Session: s})
 		}
 	}
 	slices.SortFunc(open, func(a, b *Row) int { return a.Number - b.Number })
