@@ -77,7 +77,7 @@ func newHome(t *testing.T) *home {
 		"FAKE_CLAUDE":    root + "/claude.json",
 	}
 	main := &herdrTab{ID: "w1:t1", Label: "1", Panes: []*herdrPane{{ID: mainPane, Width: 200, Height: 60}}}
-	(&herdrState{Tabs: []*herdrTab{main}, LastPane: 1}).write(h.env["FAKE_HERDR"])
+	writeState(h.env["FAKE_HERDR"], &herdrState{Tabs: []*herdrTab{main}, LastPane: 1})
 	return h
 }
 
@@ -93,7 +93,7 @@ func (h *home) herdr() *herdrState { return readHerdr(h.env["FAKE_HERDR"]) }
 func (h *home) setHerdr(change func(*herdrState)) {
 	state := h.herdr()
 	change(state)
-	state.write(h.env["FAKE_HERDR"])
+	writeState(h.env["FAKE_HERDR"], state)
 }
 
 // calls returns the calls of herdr that start with the words.
@@ -107,6 +107,34 @@ func (h *home) calls(words ...string) [][]string {
 	return found
 }
 
+// optionOf returns the word after the option.
+func optionOf(args []string, name string) string { return args[slices.Index(args, name)+1] }
+
+// rules returns what the first session was told to work by.
+func (h *home) rules() string {
+	h.t.Helper()
+	text, err := os.ReadFile(optionOf(h.calls("agent", "start")[0], "--append-system-prompt-file"))
+	check(h.t, err)
+	return string(text)
+}
+
+func (h *home) environ() []string {
+	var env []string
+	for name, value := range h.env {
+		env = append(env, name+"="+value)
+	}
+	return env
+}
+
+// mainCheckout is the main checkout of the repository that holds these tests.
+func mainCheckout(t *testing.T) string {
+	t.Helper()
+	output, err := exec.Command("git", "worktree", "list", "--porcelain").Output()
+	check(t, err)
+	first, _, _ := strings.Cut(string(output), "\n")
+	return strings.TrimPrefix(first, "worktree ")
+}
+
 type ended struct {
 	stdout string
 	stderr string
@@ -117,12 +145,7 @@ type ended struct {
 func (h *home) from(pane string, args ...string) ended {
 	h.t.Helper()
 	cmd := exec.Command(h.root+"/bin/cos", args...)
-	for name, value := range h.env {
-		if name != "HERDR_PANE_ID" {
-			cmd.Env = append(cmd.Env, name+"="+value)
-		}
-	}
-	cmd.Env = append(cmd.Env, "HERDR_PANE_ID="+pane)
+	cmd.Env = append(h.environ(), "HERDR_PANE_ID="+pane)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

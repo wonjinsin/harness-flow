@@ -26,14 +26,7 @@ func (c *CLI) main(ctx context.Context, args []string) error {
 }
 
 func (c *CLI) ask(ctx context.Context, args []string) error {
-	args, choice, err := splitChoice(args, 3)
-	if err != nil {
-		return err
-	}
-	if len(args) != 3 {
-		return errUsage
-	}
-	request, err := readRequest(args[1], scratchpads())
+	args, request, choice, err := splitRequest(args, 3)
 	if err != nil {
 		return err
 	}
@@ -41,15 +34,21 @@ func (c *CLI) ask(ctx context.Context, args []string) error {
 	return c.sessions.Ask(ctx, cmd, c.sayOpened)
 }
 
-func (c *CLI) work(ctx context.Context, args []string) error {
-	args, choice, err := splitChoice(args, 4)
+// splitRequest takes count words, the last two a request file and a title, and reads the file.
+func splitRequest(args []string, count int) ([]string, string, domain.Choice, error) {
+	args, choice, err := splitChoice(args, count)
 	if err != nil {
-		return err
+		return nil, "", choice, err
 	}
-	if len(args) != 4 {
-		return errUsage
+	if len(args) != count {
+		return nil, "", choice, errUsage
 	}
-	request, err := readRequest(args[2], scratchpads())
+	request, err := readRequest(args[count-2], scratchpads())
+	return args, request, choice, err
+}
+
+func (c *CLI) work(ctx context.Context, args []string) error {
+	args, request, choice, err := splitRequest(args, 4)
 	if err != nil {
 		return err
 	}
@@ -122,7 +121,7 @@ func (c *CLI) status(ctx context.Context, args []string) error {
 	if kind == "" {
 		c.say(notOurs)
 	}
-	if kind == domain.Ask && cmd.Phase == domain.Done {
+	if cmd.Phase == domain.Done && kind.RemindsWhenDone() {
 		c.say(doneNote)
 	}
 	return nil

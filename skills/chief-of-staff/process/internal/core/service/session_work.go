@@ -41,15 +41,11 @@ func (s *SessionService) prepareWorktree(ctx context.Context, cmd command.WorkCo
 		return domain.Worktree{}, false, err
 	}
 	tree := domain.NewWorktree(repoFolder, cmd.Branch)
-	ledger, err := s.sessionProvider.Load(ctx)
+	ledger, screen, err := s.current(ctx)
 	if err != nil {
 		return tree, false, err
 	}
-	panes, err := s.terminal.Panes(ctx)
-	if err != nil {
-		return tree, false, err
-	}
-	closed, err := ledger.WorkOn(cmd.Repo, cmd.Branch, panes, time.Now())
+	closed, err := ledger.WorkOn(cmd.Repo, cmd.Branch, screen.Panes, time.Now())
 	if err != nil {
 		return tree, false, err
 	}

@@ -11,9 +11,7 @@ const ShellBusy = "shell_busy"
 
 // Terminal is the program that holds the tabs, the panes, and the Claude sessions in them.
 type Terminal interface {
-	Panes(context.Context) (domain.Panes, error)
-	Tabs(ctx context.Context, workspaceID string) (domain.Tabs, error)
-	Layout(ctx context.Context, paneID string) (*domain.Layout, error)
+	Screen(context.Context) (*domain.Screen, error)
 	// Split and NewTab return the ID of the new pane and leave the keyboard where it is.
 	Split(ctx context.Context, slot domain.Slot) (string, error)
 	NewTab(ctx context.Context, workspaceID, label string) (string, error)

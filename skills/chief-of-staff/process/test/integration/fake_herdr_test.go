@@ -5,6 +5,7 @@ package integration_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -50,8 +51,9 @@ func readHerdr(path string) *herdrState {
 	return state
 }
 
-func (s *herdrState) write(path string) {
-	text, err := json.Marshal(s)
+// writeState keeps what a stand-in knows for its next run.
+func writeState(path string, state any) {
+	text, err := json.Marshal(state)
 	if err != nil {
 		panic(err)
 	}
@@ -82,7 +84,7 @@ func runFakeHerdr(path string, args []string) int {
 	state := readHerdr(path)
 	state.Calls = append(state.Calls, args)
 	result, refusal := state.answer(args)
-	state.write(path)
+	writeState(path, state)
 	if refusal != "" {
 		message := strings.ReplaceAll(refusal, "_", " ")
 		answer, _ := json.Marshal(map[string]any{"error": map[string]string{"code": refusal, "message": message}})
@@ -95,39 +97,30 @@ func runFakeHerdr(path string, args []string) int {
 }
 
 func (s *herdrState) answer(args []string) (map[string]any, string) {
-	value := func(name string) string { return args[slices.Index(args, name)+1] }
 	action := strings.Join(args[:2], " ")
 	if refusal := s.Refuses[action]; refusal != "" {
 		return nil, refusal
 	}
 	switch action {
-	case "pane list":
-		return map[string]any{"panes": s.listPanes()}, ""
-	case "tab list":
-		var tabs []map[string]any
-		for i, tab := range s.Tabs {
-			tabs = append(tabs, map[string]any{"tab_id": tab.ID, "label": tab.Label, "number": i + 1})
-		}
-		return map[string]any{"tabs": tabs}, ""
+	case "api snapshot":
+		return map[string]any{"snapshot": s.snapshot()}, ""
 	case "tab create":
 		pane := s.newPane(herdrPane{Width: 200, Height: 60})
 		id := fmt.Sprintf("w1:t%d", len(s.Tabs)+1)
-		s.Tabs = append(s.Tabs, &herdrTab{ID: id, Label: value("--label"), Panes: []*herdrPane{pane}})
+		s.Tabs = append(s.Tabs, &herdrTab{ID: id, Label: optionOf(args, "--label"), Panes: []*herdrPane{pane}})
 		return map[string]any{"root_pane": map[string]any{"pane_id": pane.ID}}, ""
 	}
 	paneID := args[2]
 	if slices.Contains(args, "--pane") {
-		paneID = value("--pane")
+		paneID = optionOf(args, "--pane")
 	}
 	tab, pane := s.find(paneID)
 	if pane == nil {
 		return nil, "pane_not_found"
 	}
 	switch action {
-	case "pane layout":
-		return map[string]any{"layout": layoutOf(tab)}, ""
 	case "pane split":
-		return map[string]any{"pane": map[string]any{"pane_id": s.split(tab, pane, value("--direction"))}}, ""
+		return map[string]any{"pane": map[string]any{"pane_id": s.split(tab, pane, optionOf(args, "--direction"))}}, ""
 	case "pane close":
 		tab.Panes = slices.DeleteFunc(tab.Panes, func(p *herdrPane) bool { return p == pane })
 	case "agent start":
@@ -137,7 +130,7 @@ func (s *herdrState) answer(args []string) (map[string]any, string) {
 		}
 		session := "id-" + pane.ID
 		if slices.Contains(args, "--resume") {
-			session = value("--resume")
+			session = optionOf(args, "--resume")
 		}
 		pane.Agent = map[string]any{
 			"agent": "claude", "agent_status": "idle", "agent_session": map[string]string{"value": session},
@@ -147,27 +140,21 @@ func (s *herdrState) answer(args []string) (map[string]any, string) {
 	return map[string]any{}, ""
 }
 
-func (s *herdrState) listPanes() []map[string]any {
-	var panes []map[string]any
-	for _, tab := range s.Tabs {
+func (s *herdrState) snapshot() map[string]any {
+	var panes, tabs, layouts []map[string]any
+	for i, tab := range s.Tabs {
+		tabs = append(tabs, map[string]any{"tab_id": tab.ID, "workspace_id": "w1", "label": tab.Label, "number": i + 1})
+		var rects []map[string]any
 		for _, pane := range tab.Panes {
 			shown := map[string]any{"pane_id": pane.ID, "tab_id": tab.ID, "workspace_id": "w1", "agent_status": "unknown"}
-			for name, value := range pane.Agent {
-				shown[name] = value
-			}
+			maps.Copy(shown, pane.Agent)
 			panes = append(panes, shown)
+			rects = append(rects, map[string]any{"pane_id": pane.ID, "rect": pane.rect()})
 		}
+		area := map[string]any{"x": 0, "y": 0, "width": 200, "height": 60}
+		layouts = append(layouts, map[string]any{"tab_id": tab.ID, "workspace_id": "w1", "area": area, "panes": rects})
 	}
-	return panes
-}
-
-func layoutOf(tab *herdrTab) map[string]any {
-	var panes []map[string]any
-	for _, pane := range tab.Panes {
-		panes = append(panes, map[string]any{"pane_id": pane.ID, "rect": pane.rect()})
-	}
-	area := map[string]any{"x": 0, "y": 0, "width": 200, "height": 60}
-	return map[string]any{"workspace_id": "w1", "area": area, "panes": panes}
+	return map[string]any{"panes": panes, "tabs": tabs, "layouts": layouts}
 }
 
 func (s *herdrState) split(tab *herdrTab, pane *herdrPane, direction string) string {

@@ -28,21 +28,11 @@ func readGithub(path string) *githubState {
 	return state
 }
 
-func (s *githubState) write(path string) {
-	text, err := json.Marshal(s)
-	if err != nil {
-		panic(err)
-	}
-	if err := os.WriteFile(path, text, 0o600); err != nil {
-		panic(err)
-	}
-}
-
 // runFakeGH is what the test binary does when it is called as gh. Like gh, it fails when a link leads nowhere.
 func runFakeGH(path string, args []string) int {
 	state := readGithub(path)
 	state.Calls = append(state.Calls, args)
-	state.write(path)
+	writeState(path, state)
 	data := map[string]any{"viewer": map[string]string{"login": "me"}}
 	exitCode := 0
 	for _, arg := range args {
@@ -84,7 +74,7 @@ func comment(id string, age time.Duration) map[string]any {
 func (h *home) setPull(url string, pull map[string]any) {
 	state := readGithub(h.env["FAKE_GH"])
 	state.Pulls[url] = pull
-	state.write(h.env["FAKE_GH"])
+	writeState(h.env["FAKE_GH"], state)
 }
 
 // askedPulls returns the links of every request to GitHub.

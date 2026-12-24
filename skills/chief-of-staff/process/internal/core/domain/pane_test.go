@@ -9,11 +9,22 @@ import (
 
 var area = domain.Rect{Width: 200, Height: 60}
 
-func layoutOf(rects map[string]domain.Rect) *domain.Layout {
-	return &domain.Layout{WorkspaceID: "w1", Area: area, Rects: rects}
+// screenOf shows a tab of cos with these panes, beside a tab of the user.
+func screenOf(rects map[string]domain.Rect) *domain.Screen {
+	screen := &domain.Screen{
+		Tabs: domain.Tabs{
+			{ID: "t1", WorkspaceID: "w1", Label: "1", Area: area},
+			{ID: "t2", WorkspaceID: "w1", Label: "cos 2", Area: area},
+		},
+		Panes: domain.Panes{{ID: "user", TabID: "t1", WorkspaceID: "w1", Rect: area}},
+	}
+	for id, rect := range rects {
+		screen.Panes = append(screen.Panes, &domain.Pane{ID: id, TabID: "t2", WorkspaceID: "w1", Rect: rect})
+	}
+	return screen
 }
 
-func TestLayout_FreeSlot(t *testing.T) {
+func TestScreen_FreeSlot(t *testing.T) {
 	t.Parallel()
 	left, right := domain.Rect{Width: 100, Height: 60}, domain.Rect{X: 100, Width: 100, Height: 60}
 	topLeft, bottomLeft := domain.Rect{Width: 100, Height: 30}, domain.Rect{Y: 30, Width: 100, Height: 30}
@@ -38,19 +49,28 @@ func TestLayout_FreeSlot(t *testing.T) {
 		}, domain.Slot{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			slot, ok := layoutOf(tc.rects).FreeSlot("main")
+			screen := screenOf(tc.rects)
+			slot, ok := screen.FreeSlot("w1", screen.Panes.Find("main"))
 			if slot != tc.want || ok != (tc.want.PaneID != "") {
 				t.Fatalf("FreeSlot() = %v, %v; want %v", slot, ok, tc.want)
 			}
 		})
 	}
+	t.Run("another workspace is left alone", func(t *testing.T) {
+		if slot, ok := screenOf(rects{"a": area}).FreeSlot("w2", nil); ok {
+			t.Fatalf("FreeSlot() = %v; want none", slot)
+		}
+	})
 }
 
-func TestTabs_NewLabel(t *testing.T) {
+func TestScreen_NewLabel(t *testing.T) {
 	t.Parallel()
 	t.Run("a new tab takes a number that no tab has", func(t *testing.T) {
-		tabs := domain.Tabs{{Label: "1"}, {Label: "cos 2"}, {Label: "cos 4"}}
-		if got := tabs.NewLabel(); got != "cos 3" {
+		screen := &domain.Screen{Tabs: domain.Tabs{
+			{WorkspaceID: "w1", Label: "1"}, {WorkspaceID: "w1", Label: "cos 2"},
+			{WorkspaceID: "w2", Label: "cos 3"}, {WorkspaceID: "w1", Label: "cos 4"},
+		}}
+		if got := screen.NewLabel("w1"); got != "cos 3" {
 			t.Fatalf("NewLabel() = %q; want cos 3", got)
 		}
 	})
@@ -83,7 +103,7 @@ func TestNewSeat(t *testing.T) {
 	t.Run("seats read the main tab first and each tab row by row", func(t *testing.T) {
 		home := &domain.Pane{ID: "main", TabID: "t3", WorkspaceID: "w1"}
 		seat := func(workspace, tab string, number int, rect domain.Rect) domain.Seat {
-			return domain.NewSeat(&domain.Pane{TabID: tab, WorkspaceID: workspace}, home, number, rect)
+			return domain.NewSeat(&domain.Pane{TabID: tab, WorkspaceID: workspace, Rect: rect}, home, number)
 		}
 		want := []domain.Seat{
 			seat("w1", "t3", 3, domain.Rect{}),

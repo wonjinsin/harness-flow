@@ -3,11 +3,7 @@
 package integration_test
 
 import (
-	"encoding/json"
-	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -24,10 +20,7 @@ func TestAsk(t *testing.T) {
 	t.Run("ask rules run cos status before the last message", func(t *testing.T) {
 		h := newHome(t)
 		h.ok("ask", "api", h.request("why?"), "why")
-		start := h.calls("agent", "start")[0]
-		text, err := os.ReadFile(start[slices.Index(start, "--append-system-prompt-file")+1])
-		check(t, err)
-		before, _, _ := strings.Cut(string(text), "Then write your last message")
+		before, _, _ := strings.Cut(h.rules(), "Then write your last message")
 		contains(t, before, "cos status waiting")
 	})
 	t.Run("a session opens with the model and effort asked for", func(t *testing.T) {
@@ -73,10 +66,7 @@ func TestAsk(t *testing.T) {
 	t.Run("the repositories are found from a worktree of this tool", func(t *testing.T) {
 		h := newHome(t)
 		delete(h.env, "COS_REPOS_ROOT")
-		output, err := exec.Command("git", "worktree", "list", "--porcelain").Output()
-		check(t, err)
-		first, _, _ := strings.Cut(string(output), "\n")
-		repos := filepath.Dir(strings.TrimPrefix(first, "worktree "))
+		repos := filepath.Dir(mainCheckout(t))
 		why := h.fails(1, "ask", "no-such-repo", h.request("why?"), "why")
 		equal(t, why, "cos: no-such-repo is not a repository in "+repos+"\n")
 	})
@@ -90,9 +80,9 @@ func TestStatus(t *testing.T) {
 		equal(t, h.okFrom(pane, "status", "waiting", "A or B?"), "")
 		contains(t, h.ok("list"), "\twaiting\task\tapi\twhy · A or B?\t")
 		contains(t, h.okFrom(pane, "status", "done", "answered"), "recommends closing")
-		var rows []map[string]any
-		check(t, json.Unmarshal([]byte(h.ok("list", "--json")), &rows))
-		equal(t, []any{rows[0]["state"], rows[0]["note"], rows[0]["emoji"]}, []any{"done", "answered", "🚀"})
+		row := h.rows()[0]
+		equal(t, []any{row["state"], row["note"], row["emoji"]}, []any{"done", "answered", "🚀"})
+		equal(t, h.okFrom(h.ok("review", "api", pullOne), "status", "done", "approved"), "")
 	})
 	t.Run("a pane cos did not open is no failure", func(t *testing.T) {
 		equal(t, newHome(t).ok("status", "done", "x"), "cos did not open this pane, nothing recorded")

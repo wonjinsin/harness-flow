@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -61,10 +60,7 @@ func TestWork(t *testing.T) {
 		equal(t, h.calls("pane", "run"), [][]string{{"pane", "run", pane, "cd '" + tree + "'"}})
 		equal(t, h.herdr().Tabs[1].Label, "cos 2")
 		equal(t, git(t, tree, "branch", "--show-current"), "fix/login")
-		start := h.calls("agent", "start")[0]
-		text, err := os.ReadFile(start[slices.Index(start, "--append-system-prompt-file")+1])
-		check(t, err)
-		contains(t, string(text), "harness-flow:implement")
+		contains(t, h.rules(), "harness-flow:implement")
 	})
 	t.Run("ticket passes on what the user said with it", func(t *testing.T) {
 		h, _ := withRepo(t)
@@ -83,7 +79,7 @@ func TestWork(t *testing.T) {
 		got := h.ok("work", "api", "fix", h.request("more"), "login")
 		contains(t, got, " (resumed "+old+")")
 		start := h.calls("agent", "start")[1]
-		equal(t, start[slices.Index(start, "--resume")+1], "id-"+old)
+		equal(t, optionOf(start, "--resume"), "id-"+old)
 		equal(t, h.calls("agent", "prompt")[1][3], "more")
 	})
 	t.Run("a removed worktree comes back on the branch it was on", func(t *testing.T) {

@@ -16,7 +16,7 @@ import (
 const (
 	networkLimit = 60 * time.Second
 	addLimit     = 110 * time.Second
-	excluded     = "/.worktrees/"
+	excluded     = "/" + domain.WorktreesFolder + "/"
 )
 
 func (c *Checkouts) HasCheckout(_ context.Context, folder string) bool {

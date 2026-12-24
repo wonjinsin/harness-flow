@@ -3,7 +3,6 @@
 package integration_test
 
 import (
-	"slices"
 	"strings"
 	"testing"
 )
@@ -38,7 +37,7 @@ func TestReopen(t *testing.T) {
 		h.ok("close", old)
 		pane := h.ok("reopen", old)
 		start := h.calls("agent", "start")[1]
-		equal(t, start[slices.Index(start, "--resume")+1], "id-"+old)
+		equal(t, optionOf(start, "--resume"), "id-"+old)
 		equal(t, h.ok("list"), strings.Join([]string{"1", pane, "idle", "ask", "api", "why", "id-" + old, ""}, "\t"))
 	})
 	t.Run("reopen waits until the shell of the new pane is ready", func(t *testing.T) {

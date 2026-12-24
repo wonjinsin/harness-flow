@@ -1,6 +1,6 @@
 import type { Pull, Worker } from '../../types'
 import { nameOf } from './need'
-import { FG, GREEN, GROUPS, KINDS, PURPLE, RED, SOFT, turnOf, YELLOW } from './states'
+import { FG, GREEN, GROUPS, kindOf, PURPLE, RED, SOFT, turnOf, YELLOW } from './states'
 import type { Turn } from './states'
 import { saysOf, titleOf } from './worker'
 
@@ -96,7 +96,7 @@ export function cardOf(worker: Worker, now: number): Card {
     isTodo: turn.group === 'mine',
     since: sinceOf(worker.since, now),
     title: titleOf(worker),
-    meta: [KINDS[worker.kind] ?? worker.kind, worker.repo, [worker.emoji, worker.pane].filter(Boolean).join(' ')].join(' · '),
+    meta: [kindOf(worker.kind).label, worker.repo, [worker.emoji, worker.pane].filter(Boolean).join(' ')].join(' · '),
     says: saysOf(worker),
     uncommitted: worker.uncommitted > 0 && worker.why !== 'uncommitted' ? `커밋 안 한 파일 ${worker.uncommitted}개` : '',
     steps: stepsOf(worker),

@@ -10,29 +10,25 @@ import (
 )
 
 func (s *SessionService) Check(ctx context.Context) (news, late domain.NewsList, err error) {
-	ledger, err := s.sessionProvider.Load(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	panes, err := s.terminal.Panes(ctx)
+	ledger, screen, err := s.current(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	var found domain.Pulls
-	if urls := ledger.PullsToAsk(panes, time.Now()); len(urls) > 0 {
+	if urls := ledger.PullsToAsk(screen.Panes, time.Now()); len(urls) > 0 {
 		if found, err = s.pullProvider.Look(ctx, urls); err != nil {
 			return nil, nil, err
 		}
 	}
-	uncommitted := s.countUncommitted(ctx, ledger, panes)
+	uncommitted := s.countUncommitted(ctx, ledger, screen.Panes)
 	err = s.sessionRepository.Update(ctx, func(ledger *domain.Ledger) error {
 		// Sessions may have opened or closed while GitHub was asked.
-		if panes, err = s.terminal.Panes(ctx); err != nil {
+		if screen, err = s.terminal.Screen(ctx); err != nil {
 			return err
 		}
 		now := time.Now()
 		for _, session := range ledger.Sessions {
-			if pane := panes.Find(session.PaneID); pane != nil {
+			if pane := screen.Panes.Find(session.PaneID); pane != nil {
 				session.Meet(pane)
 			}
 			session.Look(found, now)
@@ -40,14 +36,14 @@ func (s *SessionService) Check(ctx context.Context) (news, late domain.NewsList,
 				session.Uncommitted = count
 			}
 		}
-		news, late = ledger.News(panes, now), ledger.Late(panes, now)
+		news, late = ledger.News(screen.Panes, now), ledger.Late(screen.Panes, now)
 		return nil
 	})
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, session := range ledger.StaleWork(panes, time.Now()) {
-		if err := s.cleanWorktree(ctx, session, panes); err != nil {
+	for _, session := range ledger.StaleWork(screen.Panes, time.Now()) {
+		if err := s.cleanWorktree(ctx, session, screen.Panes); err != nil {
 			return nil, nil, err
 		}
 	}

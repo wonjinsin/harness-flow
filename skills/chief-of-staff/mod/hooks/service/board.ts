@@ -10,16 +10,17 @@ const MINUTE = 60_000
 
 /** Reads the sessions, redraws the board when it would look different, and tells the user what changed. */
 export async function refreshBoard($: EngineInterface, state: State, memory: Memory): Promise<void> {
+  const before = await state.readBoard()
   let workers: Worker[]
   try {
     workers = await listSessions($)
-  } catch (error) {
-    await state.changeBoard(before => ({ ...before, error: (error as Error).message }))
+  } catch (failure) {
+    const error = (failure as Error).message
+    if (error !== before.error) await state.changeBoard(board => ({ ...board, error }))
 
     return
   }
   const now = await $.clock.now()
-  const before = await state.readBoard()
   const isSameMinute = Math.floor(before.lookedAt / MINUTE) === Math.floor(now / MINUTE)
   if (before.error !== '' || !isSameMinute || JSON.stringify(before.workers) !== JSON.stringify(workers)) {
     await state.changeBoard(() => ({ workers, error: '', lookedAt: now }))

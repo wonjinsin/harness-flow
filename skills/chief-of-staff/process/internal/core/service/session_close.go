@@ -43,32 +43,20 @@ func (s *SessionService) closeOne(ctx context.Context, paneID string, pane *doma
 // resolve turns numbers of the board and pane IDs into pane IDs, with the panes as they are now.
 func (s *SessionService) resolve(ctx context.Context, caller string,
 	targets []string) ([]string, domain.Panes, error) {
-	ledger, err := s.sessionProvider.Load(ctx)
+	ledger, screen, err := s.current(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	panes, err := s.terminal.Panes(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	seats, err := s.seats(ctx, ledger, panes, caller)
-	if err != nil {
-		return nil, nil, err
-	}
-	ids, err := ledger.Resolve(targets, seats)
-	return ids, panes, err
+	ids, err := ledger.Resolve(targets, ledger.Seats(screen, caller))
+	return ids, screen.Panes, err
 }
 
 func (s *SessionService) Reopen(ctx context.Context, cmd command.ReopenCommand, opened inport.Opened) error {
-	ledger, err := s.sessionProvider.Load(ctx)
+	ledger, screen, err := s.current(ctx)
 	if err != nil {
 		return err
 	}
-	panes, err := s.terminal.Panes(ctx)
-	if err != nil {
-		return err
-	}
-	session, err := ledger.Closed(cmd.PaneID, panes)
+	session, err := ledger.Closed(cmd.PaneID, screen.Panes)
 	if err != nil {
 		return err
 	}

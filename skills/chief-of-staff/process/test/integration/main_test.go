@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -33,9 +32,7 @@ func runFakeClaude(path string, args []string) int {
 func (h *home) typed(args ...string) (string, int) {
 	h.t.Helper()
 	cmd := exec.Command("/usr/bin/script", append([]string{"-q", "/dev/null", h.root + "/bin/cos"}, args...)...)
-	for name, value := range h.env {
-		cmd.Env = append(cmd.Env, name+"="+value)
-	}
+	cmd.Env = h.environ()
 	output, _ := cmd.CombinedOutput()
 	return string(output), cmd.ProcessState.ExitCode()
 }
@@ -78,10 +75,7 @@ func TestMain_command(t *testing.T) {
 	t.Run("main runs in the main checkout of its own repository", func(t *testing.T) {
 		h := newHome(t)
 		h.typed("main")
-		output, err := exec.Command("git", "worktree", "list", "--porcelain").Output()
-		check(t, err)
-		first, _, _ := strings.Cut(string(output), "\n")
-		equal(t, h.claude().Folder, strings.TrimPrefix(first, "worktree "))
+		equal(t, h.claude().Folder, mainCheckout(t))
 	})
 	t.Run("main marks its claude so the stop hook can stay quiet", func(t *testing.T) {
 		h := newHome(t)

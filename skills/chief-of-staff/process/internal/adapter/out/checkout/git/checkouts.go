@@ -3,7 +3,6 @@ package git
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -41,7 +40,7 @@ func (c *Checkouts) Find(ctx context.Context, repo string) (string, error) {
 		root = filepath.Dir(main)
 	}
 	folder := filepath.Join(root, repo)
-	if _, err := os.Stat(filepath.Join(folder, ".git")); err != nil || !repoName.MatchString(repo) {
+	if !repoName.MatchString(repo) || !c.HasCheckout(ctx, folder) {
 		return "", apperror.Fail("no_repository", "%s is not a repository in %s", repo, root)
 	}
 	return folder, nil

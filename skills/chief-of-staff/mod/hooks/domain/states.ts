@@ -1,3 +1,5 @@
+import type { Pull } from '../../types'
+
 export const FG = '#f8f8f2'
 export const SOFT = '#a4accf'
 export const RED = '#ff5555'
@@ -56,7 +58,7 @@ const BY_WHY: Record<string, Turn> = {
  * shown by its code, in my turn so that it is not missed.
  */
 export function turnOf({ state, why, kind }: { state: string; why: string; kind: string }): Turn {
-  if (state === 'waiting') return BY_WHY[why] ?? (kind === 'review' ? REVIEW : WAITING)
+  if (state === 'waiting') return BY_WHY[why] ?? kindOf(kind).waiting
 
   return BY_STATE[state] ?? turn('mine', state, '', SOFT)
 }
@@ -71,4 +73,19 @@ export const WHY: Record<string, string> = {
   closed: 'PR 닫힘',
 }
 
-export const KINDS: Record<string, string> = { review: '리뷰', ask: '요청', work: '작업' }
+type Kind = {
+  label: string
+  /** What a waiting session of the kind asks for. */
+  waiting: Turn
+  /** Whether it stays open while it waits, however long that takes: work of mine is not over before its merge. */
+  isKept: (prs: Pull[]) => boolean
+}
+
+const KINDS: Record<string, Kind> = {
+  review: { label: '리뷰', waiting: REVIEW, isKept: () => false },
+  ask: { label: '요청', waiting: WAITING, isKept: prs => prs.some(pull => pull.state === 'OPEN') },
+  work: { label: '작업', waiting: WAITING, isKept: () => true },
+}
+
+/** What differs between the kinds. One that this table does not know yet is shown by its code. */
+export const kindOf = (kind: string): Kind => KINDS[kind] ?? { label: kind, waiting: WAITING, isKept: () => false }

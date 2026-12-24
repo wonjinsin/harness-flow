@@ -40,23 +40,27 @@ func (l *Ledger) Remove(paneID string) {
 	l.Sessions = slices.DeleteFunc(l.Sessions, func(s *Session) bool { return s.PaneID == paneID })
 }
 
-// Open returns the panes of the sessions that are still there.
-func (l *Ledger) Open(panes Panes) Panes {
-	open := Panes{}
-	for _, s := range l.Sessions {
-		if pane := panes.Find(s.PaneID); pane != nil {
-			open = append(open, pane)
-		}
-	}
-	return open
-}
-
 // Home returns the pane of the main session. A session that cos opened is not the main one: nil then.
 func (l *Ledger) Home(panes Panes, caller string) *Pane {
 	if l.Find(caller) != nil {
 		return nil
 	}
 	return panes.Find(caller)
+}
+
+// Seats returns where the open sessions are, as the user of the calling pane sees them.
+func (l *Ledger) Seats(screen *Screen, caller string) Seats {
+	seats, home := Seats{}, l.Home(screen.Panes, caller)
+	for _, s := range l.Sessions {
+		pane := screen.Panes.Find(s.PaneID)
+		if pane == nil {
+			continue
+		}
+		if tab := screen.Tabs.Find(pane.TabID); tab != nil {
+			seats[pane.ID] = NewSeat(pane, home, tab.Number)
+		}
+	}
+	return seats
 }
 
 // Closed returns the session to resume in a new pane.
@@ -115,8 +119,8 @@ func (l *Ledger) CheckSeat(session *Session, panes Panes) error {
 		return nil
 	}
 	taken := 0
-	for _, pane := range l.Open(panes) {
-		if l.Find(pane.ID).TakesSeat() {
+	for _, s := range l.Sessions {
+		if s.TakesSeat() && panes.Find(s.PaneID) != nil {
 			taken++
 		}
 	}

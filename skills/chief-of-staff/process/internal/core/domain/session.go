@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"slices"
 	"time"
 )
@@ -30,28 +31,21 @@ var kinds = map[Kind]struct {
 	mergeAnswers bool
 	// endsWithPull makes the session over as soon as its pull requests are.
 	endsWithPull bool
-	choice       Choice
+	// remindsWhenDone makes a report of done tell the session what to do before its last message.
+	remindsWhenDone bool
+	choice          Choice
 }{
-	Ask:    {takesSeat: true, ownsPulls: true},
+	Ask:    {takesSeat: true, ownsPulls: true, remindsWhenDone: true},
 	Work:   {ownsPulls: true, hearsOldComments: true, mergeAnswers: true},
 	Review: {takesSeat: true, endsWithPull: true, choice: Choice{Model: "opus", Effort: "xhigh"}},
 }
+
+func (k Kind) RemindsWhenDone() bool { return kinds[k].remindsWhenDone }
 
 // Choice is the model and the effort of a session; an empty field leaves it to the default.
 type Choice struct {
 	Model  string
 	Effort string
-}
-
-// Over fills what the choice leaves open from the defaults of a kind.
-func (c Choice) Over(defaults Choice) Choice {
-	if c.Model == "" {
-		c.Model = defaults.Model
-	}
-	if c.Effort == "" {
-		c.Effort = defaults.Effort
-	}
-	return c
 }
 
 // Phase is what a session says about itself.
@@ -126,8 +120,11 @@ func NewSession(kind Kind, repo, title string, now time.Time) *Session {
 
 func (s *Session) TakesSeat() bool { return kinds[s.Kind].takesSeat }
 
-// Choose returns the model and the effort to start the session with.
-func (s *Session) Choose(choice Choice) Choice { return choice.Over(kinds[s.Kind].choice) }
+// Choose returns the model and the effort to start the session with: its kind fills what the choice leaves open.
+func (s *Session) Choose(choice Choice) Choice {
+	usual := kinds[s.Kind].choice
+	return Choice{Model: cmp.Or(choice.Model, usual.Model), Effort: cmp.Or(choice.Effort, usual.Effort)}
+}
 
 func (s *Session) canResume(now time.Time) bool { return s.SessionID != "" && s.isRecent(now) }
 
@@ -206,10 +203,10 @@ func (s *Session) judgePulls(now time.Time) (state, why string) {
 	return stateReview, ""
 }
 
-// isBlockedBy leaves out comments whose reviewer may still be writing, unless the session heard of some already.
+// isBlockedBy counts only what the session heard. With news to hear it is about to work, so what it has not heard by
+// now are comments whose reviewer may still be writing.
 func (s *Session) isBlockedBy(p *Pull, kind NeedKind, now time.Time) bool {
-	isHeld := kind == NeedsReply && p.isHeld(now)
-	return slices.ContainsFunc(p.needs(now), func(n *Need) bool { return n.Kind == kind && (!isHeld || s.Told[n.ID]) })
+	return slices.ContainsFunc(p.needs(now), func(n *Need) bool { return n.Kind == kind && s.Told[n.ID] })
 }
 
 // judgeOver tells how a session ended whose pull requests are all over.

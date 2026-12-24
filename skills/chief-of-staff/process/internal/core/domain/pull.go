@@ -46,9 +46,8 @@ const (
 type Decision string
 
 const (
-	Approved         Decision = "APPROVED"
-	ReviewRequired   Decision = "REVIEW_REQUIRED"
-	ChangesRequested Decision = "CHANGES_REQUESTED"
+	Approved       Decision = "APPROVED"
+	ReviewRequired Decision = "REVIEW_REQUIRED"
 )
 
 // Post is something a person or a bot wrote on a pull request.

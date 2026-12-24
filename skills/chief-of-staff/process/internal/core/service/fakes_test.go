@@ -35,7 +35,6 @@ type world struct {
 	refuses   map[string]error
 	onStart   func(domain.Launch)
 	lastPane  int
-	noLayouts bool
 	keys      []string
 	checkouts map[string]string
 	made      []string
@@ -193,38 +192,22 @@ func (w *world) RemoveWorktree(_ context.Context, folder string) error {
 	return nil
 }
 
-func (w *world) Panes(context.Context) (domain.Panes, error) {
-	panes := domain.Panes{}
+func (w *world) Screen(context.Context) (*domain.Screen, error) {
+	screen := &domain.Screen{}
 	for _, tab := range w.tabs {
+		shown := tab.tab
+		shown.WorkspaceID, shown.Area = "w1", area
+		screen.Tabs = append(screen.Tabs, &shown)
 		for _, id := range slices.Sorted(maps.Keys(tab.rects)) {
 			pane := domain.Pane{Status: "unknown"}
 			if agent := w.agents[id]; agent != nil {
 				pane = *agent
 			}
-			pane.ID, pane.TabID, pane.WorkspaceID = id, tab.tab.ID, "w1"
-			panes = append(panes, &pane)
+			pane.ID, pane.TabID, pane.WorkspaceID, pane.Rect = id, tab.tab.ID, "w1", tab.rects[id]
+			screen.Panes = append(screen.Panes, &pane)
 		}
 	}
-	return panes, nil
-}
-
-func (w *world) Tabs(context.Context, string) (domain.Tabs, error) {
-	tabs := domain.Tabs{}
-	for _, tab := range w.tabs {
-		tabs = append(tabs, &tab.tab)
-	}
-	return tabs, nil
-}
-
-func (w *world) Layout(_ context.Context, paneID string) (*domain.Layout, error) {
-	if w.noLayouts {
-		w.t.Fatal("herdr is asked for a layout")
-	}
-	tab := w.tabOf(paneID)
-	if tab == nil {
-		return nil, apperror.Fail("herdr_refused", "pane %s not found", paneID)
-	}
-	return &domain.Layout{WorkspaceID: "w1", Area: area, Rects: maps.Clone(tab.rects)}, nil
+	return screen, nil
 }
 
 func (w *world) Split(_ context.Context, slot domain.Slot) (string, error) {

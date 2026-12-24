@@ -2,11 +2,15 @@ package domain
 
 import (
 	"path"
+	"slices"
 	"strings"
 	"time"
 
 	"cos/internal/pkg/apperror"
 )
+
+// WorktreesFolder is where a repository keeps its worktrees.
+const WorktreesFolder = ".worktrees"
 
 // Worktree is a checkout of one branch for one session, inside the repository.
 type Worktree struct {
@@ -16,7 +20,7 @@ type Worktree struct {
 }
 
 func NewWorktree(repoFolder, branch string) Worktree {
-	folder := path.Join(repoFolder, ".worktrees", strings.ReplaceAll(branch, "/", "-"))
+	folder := path.Join(repoFolder, WorktreesFolder, strings.ReplaceAll(branch, "/", "-"))
 	return Worktree{RepoFolder: repoFolder, Folder: folder, Branch: branch}
 }
 
@@ -37,12 +41,7 @@ func (s *Session) Worktree(repoFolder string) Worktree {
 
 // MadeWorktree reports whether cos made the worktree in the folder.
 func (l *Ledger) MadeWorktree(folder string) bool {
-	for _, s := range l.Sessions {
-		if s.HasWorktree() && s.Folder == folder {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(l.Sessions, func(s *Session) bool { return s.HasWorktree() && s.Folder == folder })
 }
 
 // WorkOn returns the closed session that goes on with the branch; nil means that a new one starts.

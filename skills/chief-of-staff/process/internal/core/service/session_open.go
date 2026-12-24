@@ -53,30 +53,32 @@ func (s *SessionService) open(ctx context.Context, o opening, opened inport.Open
 	return s.send(ctx, session, o.request)
 }
 
+var errNoPane = apperror.Fail("no_pane", "run it in a herdr pane")
+
 // place makes a pane for the chosen session and returns the pane it had before, if any. The session is remembered
 // before the lock is let go, so no pane is ever unknown.
 func (s *SessionService) place(ctx context.Context, caller string, choose choose) (*domain.Session, string, error) {
 	if caller == "" {
-		return nil, "", apperror.Fail("no_pane", "run it in a herdr pane")
+		return nil, "", errNoPane
 	}
 	var session *domain.Session
 	var before string
 	err := s.sessionRepository.Update(ctx, func(ledger *domain.Ledger) error {
-		panes, err := s.terminal.Panes(ctx)
+		screen, err := s.terminal.Screen(ctx)
 		if err != nil {
 			return err
 		}
-		if session, err = choose(ledger, panes); err != nil {
+		from := screen.Panes.Find(caller)
+		if from == nil {
+			return errNoPane
+		}
+		if session, err = choose(ledger, screen.Panes); err != nil {
 			return err
 		}
-		if err := ledger.CheckSeat(session, panes); err != nil {
+		if err := ledger.CheckSeat(session, screen.Panes); err != nil {
 			return err
 		}
-		mainID := ""
-		if home := ledger.Home(panes, caller); home != nil {
-			mainID = home.ID
-		}
-		paneID, err := s.newPane(ctx, panes, caller, mainID)
+		paneID, err := s.newPane(ctx, screen, from.WorkspaceID, ledger.Home(screen.Panes, caller))
 		if err != nil {
 			return err
 		}
@@ -87,30 +89,13 @@ func (s *SessionService) place(ctx context.Context, caller string, choose choose
 	return session, before, err
 }
 
-// newPane splits a tab of cos that has room, or makes the next tab, in the workspace of the caller.
-func (s *SessionService) newPane(ctx context.Context, panes domain.Panes, caller, mainID string) (string, error) {
-	home, err := s.terminal.Layout(ctx, caller)
-	if err != nil {
-		return "", err
+// newPane splits a tab of cos that has room, or makes the next tab.
+func (s *SessionService) newPane(ctx context.Context, screen *domain.Screen, workspaceID string,
+	home *domain.Pane) (string, error) {
+	if slot, ok := screen.FreeSlot(workspaceID, home); ok {
+		return s.terminal.Split(ctx, slot)
 	}
-	tabs, err := s.terminal.Tabs(ctx, home.WorkspaceID)
-	if err != nil {
-		return "", err
-	}
-	for _, tab := range tabs {
-		pane := panes.FirstIn(tab.ID)
-		if !tab.IsOurs() || pane == nil {
-			continue
-		}
-		layout, err := s.terminal.Layout(ctx, pane.ID)
-		if err != nil {
-			return "", err
-		}
-		if slot, ok := layout.FreeSlot(mainID); ok {
-			return s.terminal.Split(ctx, slot)
-		}
-	}
-	return s.terminal.NewTab(ctx, home.WorkspaceID, tabs.NewLabel())
+	return s.terminal.NewTab(ctx, workspaceID, screen.NewLabel(workspaceID))
 }
 
 func (s *SessionService) start(ctx context.Context, session *domain.Session, choice domain.Choice) error {

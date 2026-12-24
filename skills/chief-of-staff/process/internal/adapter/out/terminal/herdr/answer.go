@@ -27,7 +27,6 @@ type pane struct {
 	Tokens struct {
 		SessionLabel string `json:"session_label"`
 	} `json:"tokens"`
-	Rect rect `json:"rect"`
 }
 
 func (p *pane) toDomain() *domain.Pane {
@@ -45,24 +44,63 @@ func (p *pane) toDomain() *domain.Pane {
 type panes []*pane
 
 type tab struct {
-	ID     string `json:"tab_id"`
-	Label  string `json:"label"`
-	Number int    `json:"number"`
+	ID          string `json:"tab_id"`
+	WorkspaceID string `json:"workspace_id"`
+	Label       string `json:"label"`
+	Number      int    `json:"number"`
 }
 
 type tabs []*tab
 
+// layout says where the panes of one tab are.
+type layout struct {
+	TabID string `json:"tab_id"`
+	Area  rect   `json:"area"`
+	Panes []struct {
+		ID   string `json:"pane_id"`
+		Rect rect   `json:"rect"`
+	} `json:"panes"`
+}
+
+type layouts []*layout
+
+type snapshot struct {
+	Panes   panes   `json:"panes"`
+	Tabs    tabs    `json:"tabs"`
+	Layouts layouts `json:"layouts"`
+}
+
+func (s *snapshot) toDomain() *domain.Screen {
+	areas, rects := map[string]domain.Rect{}, map[string]domain.Rect{}
+	for _, l := range s.Layouts {
+		areas[l.TabID] = l.Area.toDomain()
+		for _, p := range l.Panes {
+			rects[p.ID] = p.Rect.toDomain()
+		}
+	}
+	screen := &domain.Screen{}
+	for _, p := range s.Panes {
+		pane := p.toDomain()
+		pane.Rect = rects[p.ID]
+		screen.Panes = append(screen.Panes, pane)
+	}
+	for _, t := range s.Tabs {
+		screen.Tabs = append(screen.Tabs, &domain.Tab{
+			ID:          t.ID,
+			WorkspaceID: t.WorkspaceID,
+			Label:       t.Label,
+			Number:      t.Number,
+			Area:        areas[t.ID],
+		})
+	}
+	return screen
+}
+
 // result holds the parts of the answers of herdr that cos reads.
 type result struct {
-	Panes    panes `json:"panes"`
-	Tabs     tabs  `json:"tabs"`
-	Pane     pane  `json:"pane"`
-	RootPane pane  `json:"root_pane"`
-	Layout   struct {
-		WorkspaceID string `json:"workspace_id"`
-		Area        rect   `json:"area"`
-		Panes       panes  `json:"panes"`
-	} `json:"layout"`
+	Snapshot *snapshot `json:"snapshot"`
+	Pane     pane      `json:"pane"`
+	RootPane pane      `json:"root_pane"`
 }
 
 type failure struct {

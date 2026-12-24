@@ -35,11 +35,8 @@ func (s *Session) Look(found Pulls, now time.Time) {
 	if s.Told != nil || isRead && kinds[s.Kind].ownsPulls {
 		told := map[string]bool{}
 		for _, need := range s.needs(now) {
-			told[need.ID] = s.Told == nil || s.Told[need.ID]
-		}
-		for id, isTold := range told {
-			if !isTold {
-				delete(told, id)
+			if s.Told == nil || s.Told[need.ID] {
+				told[need.ID] = true
 			}
 		}
 		s.Told = told

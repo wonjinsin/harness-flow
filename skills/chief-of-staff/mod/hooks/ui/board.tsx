@@ -3,8 +3,8 @@ import type { Elements } from 'claude-code'
 import type { Board, Run, Worker } from '../../types'
 import { cardOf, sectionsOf } from '../domain/card'
 import type { Card } from '../domain/card'
-import { FG, GREEN, ORANGE, RED, SOFT } from '../domain/states'
-import { isOpen } from '../domain/worker'
+import { FG, GREEN, ORANGE, RED, SOFT, turnOf } from '../domain/states'
+import { isOpen, titleOf } from '../domain/worker'
 
 /** GitHub is asked every minute, so after this long it did not answer twice. */
 const TOO_LONG = 150_000
@@ -110,7 +110,8 @@ const hasHotkey = (number: number | null) => number !== null && number <= 9
 const numberOf = ({ number }: Worker) => (hasHotkey(number) ? '' : `${number}  `)
 
 function drawRow({ Button, Text }: UI, worker: Worker, view: View) {
-  const { turn, title } = cardOf(worker, view.board.lookedAt)
+  const turn = turnOf(worker)
+  const title = titleOf(worker)
 
   return (
     <Button key={worker.pane} label={title} plain {...hotkeyOf(worker)} onPress={() => view.go(worker.pane)}>

@@ -3,8 +3,6 @@
 package integration_test
 
 import (
-	"os"
-	"slices"
 	"testing"
 )
 
@@ -14,10 +12,7 @@ func TestReview(t *testing.T) {
 		h := newHome(t)
 		pane := h.ok("review", "api", pullOne)
 		equal(t, h.calls("agent", "prompt"), [][]string{{"agent", "prompt", pane, "Review this pull request: " + pullOne}})
-		start := h.calls("agent", "start")[0]
-		text, err := os.ReadFile(start[slices.Index(start, "--append-system-prompt-file")+1])
-		check(t, err)
-		contains(t, string(text), "harness-flow:review-pr")
+		contains(t, h.rules(), "harness-flow:review-pr")
 		contains(t, h.ok("list"), "\treview\tapi\tapi #1\tid-"+pane+"\t"+pullOne)
 	})
 	t.Run("a review opens on opus at xhigh when none is named", func(t *testing.T) {

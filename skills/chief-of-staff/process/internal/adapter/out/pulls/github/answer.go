@@ -27,13 +27,7 @@ type post struct {
 
 func (p *post) toDomain() *domain.Post {
 	// What is written in a review can be read only once the review is submitted.
-	at := p.SubmittedAt
-	if at.IsZero() {
-		at = p.PublishedAt
-	}
-	if at.IsZero() {
-		at = p.CreatedAt
-	}
+	at := cmp.Or(p.SubmittedAt, p.PublishedAt, p.CreatedAt)
 	return &domain.Post{
 		ID:        p.ID,
 		Author:    nameOf(p.Author),

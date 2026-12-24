@@ -59,13 +59,6 @@ func TestSessionService_List(t *testing.T) {
 			t.Errorf("rows %+v", rows)
 		}
 	})
-	t.Run("nothing remembered asks herdr for no layout", func(t *testing.T) {
-		w := newWorld(t)
-		w.noLayouts = true
-		if rows := list(t, w); len(rows) != 0 {
-			t.Errorf("rows %+v", rows)
-		}
-	})
 }
 
 func TestSessionService_Report(t *testing.T) {

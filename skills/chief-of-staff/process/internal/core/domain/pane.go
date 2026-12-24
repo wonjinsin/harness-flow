@@ -22,6 +22,7 @@ type Pane struct {
 	Status      string
 	SessionID   string
 	Emoji       string
+	Rect        Rect
 }
 
 type Panes []*Pane
@@ -30,16 +31,6 @@ type Panes []*Pane
 func (ps Panes) Find(id string) *Pane {
 	for _, p := range ps {
 		if p.ID == id {
-			return p
-		}
-	}
-	return nil
-}
-
-// FirstIn returns a pane of the tab; nil means that the tab has none.
-func (ps Panes) FirstIn(tabID string) *Pane {
-	for _, p := range ps {
-		if p.TabID == tabID {
 			return p
 		}
 	}
@@ -55,10 +46,13 @@ func EmojiOf(label string) string {
 	return first
 }
 
+// Tab is one tab of a workspace. Area is the room that its panes share.
 type Tab struct {
-	ID     string
-	Label  string
-	Number int
+	ID          string
+	WorkspaceID string
+	Label       string
+	Number      int
+	Area        Rect
 }
 
 // IsOurs reports whether cos made the tab. Tabs of the user are left alone.
@@ -75,16 +69,6 @@ func (ts Tabs) Find(id string) *Tab {
 	return nil
 }
 
-// NewLabel returns the label with the smallest number that no tab has. The first tab is the user's.
-func (ts Tabs) NewLabel() string {
-	for number := 2; ; number++ {
-		label := labelPrefix + strconv.Itoa(number)
-		if !slices.ContainsFunc(ts, func(t *Tab) bool { return t.Label == label }) {
-			return label
-		}
-	}
-}
-
 type Rect struct {
 	X      int
 	Y      int
@@ -92,11 +76,21 @@ type Rect struct {
 	Height int
 }
 
-// Layout is where the panes of one tab are, by pane ID.
-type Layout struct {
-	WorkspaceID string
-	Area        Rect
-	Rects       map[string]Rect
+// Screen is what the terminal shows at one moment.
+type Screen struct {
+	Panes Panes
+	Tabs  Tabs
+}
+
+// NewLabel returns the label with the smallest number that no tab of the workspace has. The first tab is the user's.
+func (s *Screen) NewLabel(workspaceID string) string {
+	for number := 2; ; number++ {
+		label := labelPrefix + strconv.Itoa(number)
+		isTaken := func(t *Tab) bool { return t.WorkspaceID == workspaceID && t.Label == label }
+		if !slices.ContainsFunc(s.Tabs, isTaken) {
+			return label
+		}
+	}
 }
 
 type Direction string
@@ -112,41 +106,47 @@ type Slot struct {
 	Direction Direction
 }
 
-// FreeSlot returns the split that leads to a two by two tab. The tab of the main session takes no other session.
-func (l *Layout) FreeSlot(mainID string) (Slot, bool) {
-	if _, hasMain := l.Rects[mainID]; hasMain || len(l.Rects) >= panesPerTab {
-		return Slot{}, false
-	}
-	for _, id := range l.inReadingOrder() {
-		if l.Rects[id].Width == l.Area.Width {
-			return Slot{PaneID: id, Direction: Right}, true
+// FreeSlot returns a split of a tab that cos made in the workspace, on the way to two by two. The tab of the main
+// session takes no other session; home is its pane, or nil.
+func (s *Screen) FreeSlot(workspaceID string, home *Pane) (Slot, bool) {
+	for _, tab := range s.Tabs {
+		if tab.WorkspaceID != workspaceID || !tab.IsOurs() || home != nil && home.TabID == tab.ID {
+			continue
 		}
-		if l.Rects[id].Height == l.Area.Height {
-			return Slot{PaneID: id, Direction: Down}, true
+		if slot, ok := tab.freeSlot(s.Panes); ok {
+			return slot, true
 		}
 	}
 	return Slot{}, false
 }
 
-func (l *Layout) inReadingOrder() []string {
-	ids := make([]string, 0, len(l.Rects))
-	for id := range l.Rects {
-		ids = append(ids, id)
+func (t *Tab) freeSlot(panes Panes) (Slot, bool) {
+	inside := slices.DeleteFunc(slices.Clone(panes), func(p *Pane) bool { return p.TabID != t.ID })
+	if len(inside) >= panesPerTab {
+		return Slot{}, false
 	}
-	slices.SortFunc(ids, func(a, b string) int {
-		return cmp.Or(cmp.Compare(l.Rects[a].Y, l.Rects[b].Y), cmp.Compare(l.Rects[a].X, l.Rects[b].X))
+	slices.SortFunc(inside, func(a, b *Pane) int {
+		return cmp.Or(cmp.Compare(a.Rect.Y, b.Rect.Y), cmp.Compare(a.Rect.X, b.Rect.X))
 	})
-	return ids
+	for _, p := range inside {
+		if p.Rect.Width == t.Area.Width {
+			return Slot{PaneID: p.ID, Direction: Right}, true
+		}
+		if p.Rect.Height == t.Area.Height {
+			return Slot{PaneID: p.ID, Direction: Down}, true
+		}
+	}
+	return Slot{}, false
 }
 
 // Seat orders panes the way the user reads them: this workspace, the tab of the main session, then tab by tab.
 type Seat [5]int
 
 // NewSeat takes home, the pane of the main session; nil means that nobody knows it.
-func NewSeat(pane, home *Pane, tabNumber int, rect Rect) Seat {
+func NewSeat(pane, home *Pane, tabNumber int) Seat {
 	isAway := home != nil && pane.WorkspaceID != home.WorkspaceID
 	isOtherTab := home != nil && pane.TabID != home.TabID
-	return Seat{rank(isAway), rank(isOtherTab), tabNumber, rect.Y, rect.X}
+	return Seat{rank(isAway), rank(isOtherTab), tabNumber, pane.Rect.Y, pane.Rect.X}
 }
 
 func rank(isLater bool) int {

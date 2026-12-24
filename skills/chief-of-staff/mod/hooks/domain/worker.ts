@@ -1,6 +1,6 @@
 import type { Worker } from '../../types'
 import { nameOf } from './need'
-import { KINDS, NOTIFY, turnOf, WHY } from './states'
+import { kindOf, NOTIFY, turnOf, WHY } from './states'
 
 const MINUTE = 60_000
 
@@ -27,7 +27,7 @@ function noticeOf(worker: Worker): string {
 
   return [
     turnOf(worker).label,
-    KINDS[kind] ?? kind,
+    kindOf(kind).label,
     names,
     titleOf(worker),
     ...(isReady ? prs.filter(pull => pull.ready).map(pull => pull.url) : [saysOf(worker)]),
@@ -35,10 +35,6 @@ function noticeOf(worker: Worker): string {
     .filter(Boolean)
     .join(' · ')
 }
-
-/** A session with work of mine stays open until that is merged, however long it takes. */
-const isKept = ({ kind, prs }: Worker) =>
-  kind === 'work' || (kind === 'ask' && prs.some(pull => pull.state === 'OPEN'))
 
 /** How a session looked when it last changed, and whether closing it was offered since. */
 type Look = { status: string; since: number; isOffered: boolean }
@@ -72,5 +68,5 @@ export function reportOf(workers: Worker[], before: Looks | undefined, now: numb
 function quietFor(worker: Worker): number {
   if (worker.state === 'done') return 5
 
-  return turnOf(worker).group === 'mine' && !isKept(worker) ? 60 : Infinity
+  return turnOf(worker).group === 'mine' && !kindOf(worker.kind).isKept(worker.prs) ? 60 : Infinity
 }
