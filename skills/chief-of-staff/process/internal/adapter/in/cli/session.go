@@ -1,0 +1,91 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strconv"
+	"strings"
+
+	"cos/internal/core/domain"
+	"cos/internal/core/port/in/command"
+)
+
+const (
+	notOurs = "cos did not open this pane, nothing recorded"
+	// doneNote reaches the session before it writes its last message.
+	doneNote = "Recorded: the board now recommends closing this session, unless a pull request of it is open. " +
+		"If the last message you are about to write asks or offers the user anything, run " +
+		"`cos status waiting \"<what you need from them>\"` before you write it. " +
+		"Then end the turn with that message, not with a `cos` call."
+)
+
+func (c *CLI) ask(ctx context.Context, args []string) error {
+	args, choice, err := splitChoice(args, 3)
+	if err != nil {
+		return err
+	}
+	if len(args) != 3 {
+		return errUsage
+	}
+	request, err := readRequest(args[1], scratchpads())
+	if err != nil {
+		return err
+	}
+	cmd := command.AskCommand{Caller: c.caller, Repo: args[0], Title: args[2], Request: request, Choice: choice}
+	return c.sessions.Ask(ctx, cmd, c.say)
+}
+
+func (c *CLI) status(ctx context.Context, args []string) error {
+	if len(args) != 2 || !domain.Phase(args[0]).IsReportable() {
+		return errUsage
+	}
+	cmd := command.ReportCommand{Caller: c.caller, Phase: domain.Phase(args[0]), Note: args[1]}
+	kind, err := c.sessions.Report(ctx, cmd)
+	if err != nil {
+		return err
+	}
+	if kind == "" {
+		c.say(notOurs)
+	}
+	if kind == domain.Ask && cmd.Phase == domain.Done {
+		c.say(doneNote)
+	}
+	return nil
+}
+
+func (c *CLI) list(ctx context.Context, args []string) error {
+	isJSON := slices.Equal(args, []string{"--json"})
+	if len(args) > 0 && !isJSON {
+		return errUsage
+	}
+	rows, err := c.sessions.List(ctx, c.caller)
+	if err != nil {
+		return err
+	}
+	if isJSON {
+		return c.sayJSON(newRowViews(rows))
+	}
+	for _, row := range rows {
+		c.say(strings.Join(columns(row), "\t"))
+	}
+	return nil
+}
+
+func (c *CLI) sayJSON(value any) error {
+	encoder := json.NewEncoder(c.stdout)
+	encoder.SetEscapeHTML(false)
+	return encoder.Encode(value)
+}
+
+func columns(row *domain.Row) []string {
+	number, s := "-", row.Session
+	if row.Number > 0 {
+		number = strconv.Itoa(row.Number)
+	}
+	words := s.Title
+	if s.Note != "" && s.Note != s.Title {
+		words = strings.TrimPrefix(words+" · "+s.Note, " · ")
+	}
+	return []string{number, s.PaneID, row.State, string(s.Kind), s.Repo, words, s.SessionID}
+}

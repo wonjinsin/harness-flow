@@ -1,0 +1,85 @@
+// Package cli turns the words typed after cos into calls of the inbound port, and the answers into lines.
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+
+	inport "cos/internal/core/port/in"
+)
+
+const (
+	exitDone   = 0
+	exitFailed = 1
+	exitUsage  = 2
+)
+
+// errUsage means that a command was typed wrong.
+var errUsage = errors.New("usage")
+
+// Dependencies is what the commands work with. Caller is the pane cos runs in, or empty outside herdr.
+type Dependencies struct {
+	Sessions inport.SessionUseCase
+	Caller   string
+	Stdout   io.Writer
+	Stderr   io.Writer
+}
+
+type CLI struct {
+	sessions inport.SessionUseCase
+	caller   string
+	stdout   io.Writer
+	stderr   io.Writer
+}
+
+func New(d Dependencies) *CLI {
+	return &CLI{sessions: d.Sessions, caller: d.Caller, stdout: d.Stdout, stderr: d.Stderr}
+}
+
+type action struct {
+	name  string
+	usage string
+	run   func(context.Context, []string) error
+}
+
+type actions []*action
+
+func (c *CLI) actions() actions {
+	return actions{
+		{"ask", `<repo> <file> "<title>" [--model <model>] [--effort <effort>]`, c.ask},
+		{"status", `<design|build|pr|waiting|author|reply|merge|done> "<note>"`, c.status},
+		{"list", `[--json]`, c.list},
+	}
+}
+
+// Run runs one command and returns the exit code: 0 done, 1 did not work, 2 typed wrong.
+func (c *CLI) Run(ctx context.Context, args []string) int {
+	known := c.actions()
+	if len(args) > 0 {
+		if i := slices.IndexFunc(known, func(a *action) bool { return a.name == args[0] }); i >= 0 {
+			known = known[i : i+1]
+			err := known[0].run(ctx, args[1:])
+			if err == nil {
+				return exitDone
+			}
+			if !errors.Is(err, errUsage) {
+				c.complain("cos: %s", strings.Join(strings.Fields(err.Error()), " "))
+				return exitFailed
+			}
+		}
+	}
+	for _, a := range known {
+		c.complain("usage: cos %s %s", a.name, a.usage)
+	}
+	return exitUsage
+}
+
+func (c *CLI) say(line string) { _, _ = fmt.Fprintln(c.stdout, line) }
+
+func (c *CLI) complain(format string, args ...any) {
+	_, _ = fmt.Fprintf(c.stderr, format+"\n", args...)
+}

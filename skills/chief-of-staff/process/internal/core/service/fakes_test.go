@@ -1,0 +1,212 @@
+package service_test
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"testing"
+	"time"
+
+	"cos/internal/core/domain"
+	"cos/internal/core/service"
+	"cos/internal/pkg/apperror"
+)
+
+const mainPane = "w1:p1"
+
+var area = domain.Rect{Width: 200, Height: 60}
+
+type fakeTab struct {
+	tab   domain.Tab
+	rects map[string]domain.Rect
+}
+
+// world stands in for everything around the service. It keeps state, so tests check what is left behind.
+type world struct {
+	t         *testing.T
+	ledger    *domain.Ledger
+	isLocked  bool
+	tabs      []*fakeTab
+	agents    map[string]*domain.Pane
+	started   map[string]domain.Launch
+	prompts   map[string]string
+	refuses   map[string]error
+	onStart   func(domain.Launch)
+	lastPane  int
+	noLayouts bool
+}
+
+func newWorld(t *testing.T) *world {
+	return &world{
+		t:        t,
+		ledger:   &domain.Ledger{},
+		tabs:     []*fakeTab{{domain.Tab{ID: "w1:t1", Label: "1", Number: 1}, map[string]domain.Rect{mainPane: area}}},
+		agents:   map[string]*domain.Pane{},
+		started:  map[string]domain.Launch{},
+		prompts:  map[string]string{},
+		refuses:  map[string]error{},
+		lastPane: 1,
+	}
+}
+
+func (w *world) service() *service.SessionService {
+	return service.NewSessionService(service.SessionDependencies{
+		SessionProvider:   w,
+		SessionRepository: w,
+		Terminal:          w,
+		RuleProvider:      w,
+		Checkouts:         w,
+	})
+}
+
+// add remembers a session in a pane, which is closed as long as no tab holds it.
+func (w *world) add(paneID string, kind domain.Kind, change func(*domain.Session)) *domain.Session {
+	s := domain.NewSession(kind, "api", "why", time.Now())
+	s.Folder = "/repos/api"
+	if change != nil {
+		change(s)
+	}
+	w.ledger.Add(paneID, s)
+	return s
+}
+
+func (w *world) labels() []string {
+	var labels []string
+	for _, tab := range w.tabs {
+		labels = append(labels, tab.tab.Label)
+	}
+	return labels
+}
+
+func (w *world) paneIDs() []string {
+	var ids []string
+	for _, tab := range w.tabs {
+		ids = append(ids, slices.Sorted(maps.Keys(tab.rects))...)
+	}
+	return ids
+}
+
+func (w *world) tabOf(paneID string) *fakeTab {
+	for _, tab := range w.tabs {
+		if _, ok := tab.rects[paneID]; ok {
+			return tab
+		}
+	}
+	return nil
+}
+
+func (w *world) newPaneID() string {
+	w.lastPane++
+	return fmt.Sprintf("w1:p%d", w.lastPane)
+}
+
+func (w *world) Load(context.Context) (*domain.Ledger, error) { return w.ledger, nil }
+
+func (w *world) Update(_ context.Context, change func(*domain.Ledger) error) error {
+	if w.isLocked {
+		w.t.Fatal("the ledger is locked twice")
+	}
+	w.isLocked = true
+	defer func() { w.isLocked = false }()
+	return change(w.ledger)
+}
+
+func (w *world) Path(_ context.Context, kind domain.Kind) (string, error) {
+	return "/state/" + string(kind) + "-rules.md", nil
+}
+
+func (w *world) Find(_ context.Context, repo string) (string, error) {
+	return "/repos/" + repo, w.refuses["find"]
+}
+
+func (w *world) Panes(context.Context) (domain.Panes, error) {
+	panes := domain.Panes{}
+	for _, tab := range w.tabs {
+		for _, id := range slices.Sorted(maps.Keys(tab.rects)) {
+			pane := domain.Pane{Status: "unknown"}
+			if agent := w.agents[id]; agent != nil {
+				pane = *agent
+			}
+			pane.ID, pane.TabID, pane.WorkspaceID = id, tab.tab.ID, "w1"
+			panes = append(panes, &pane)
+		}
+	}
+	return panes, nil
+}
+
+func (w *world) Tabs(context.Context, string) (domain.Tabs, error) {
+	tabs := domain.Tabs{}
+	for _, tab := range w.tabs {
+		tabs = append(tabs, &tab.tab)
+	}
+	return tabs, nil
+}
+
+func (w *world) Layout(_ context.Context, paneID string) (*domain.Layout, error) {
+	if w.noLayouts {
+		w.t.Fatal("herdr is asked for a layout")
+	}
+	tab := w.tabOf(paneID)
+	if tab == nil {
+		return nil, apperror.Fail("herdr_refused", "pane %s not found", paneID)
+	}
+	return &domain.Layout{WorkspaceID: "w1", Area: area, Rects: maps.Clone(tab.rects)}, nil
+}
+
+func (w *world) Split(_ context.Context, slot domain.Slot) (string, error) {
+	rects, id := w.tabOf(slot.PaneID).rects, w.newPaneID()
+	old := rects[slot.PaneID]
+	half, other := old, old
+	if slot.Direction == domain.Right {
+		half.Width /= 2
+		other.X, other.Width = old.X+half.Width, half.Width
+	} else {
+		half.Height /= 2
+		other.Y, other.Height = old.Y+half.Height, half.Height
+	}
+	rects[slot.PaneID], rects[id] = half, other
+	return id, nil
+}
+
+func (w *world) NewTab(_ context.Context, _, label string) (string, error) {
+	number, id := len(w.tabs)+1, w.newPaneID()
+	tab := domain.Tab{ID: fmt.Sprintf("w1:t%d", number), Label: label, Number: number}
+	w.tabs = append(w.tabs, &fakeTab{tab, map[string]domain.Rect{id: area}})
+	return id, nil
+}
+
+func (w *world) ClosePane(_ context.Context, paneID string) error {
+	for _, action := range []string{"close", "close " + paneID} {
+		if err := w.refuses[action]; err != nil {
+			return err
+		}
+	}
+	delete(w.tabOf(paneID).rects, paneID)
+	delete(w.agents, paneID)
+	return nil
+}
+
+func (w *world) Start(_ context.Context, launch domain.Launch) error {
+	if w.onStart != nil {
+		w.onStart(launch)
+	}
+	if err := w.refuses["start"]; err != nil {
+		return err
+	}
+	w.started[launch.PaneID] = launch
+	w.agents[launch.PaneID] = &domain.Pane{Agent: "claude", Status: "idle", SessionID: "id-" + launch.PaneID}
+	return nil
+}
+
+func (w *world) Prompt(_ context.Context, paneID, text string) error {
+	w.prompts[paneID] = text
+	return w.refuses["prompt"]
+}
+
+func checkError(t *testing.T, err error, code, text string) {
+	t.Helper()
+	if !apperror.Has(err, code) || err.Error() != text {
+		t.Errorf("error = %v; want %s: %s", err, code, text)
+	}
+}

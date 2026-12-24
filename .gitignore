@@ -1,4 +1,10 @@
-.claude
+.claude/*
+# The project rules are shared; everything else under .claude is local.
+!.claude/rules/
 docs/harness-flow
+# The built cos and its lint tool.
+/skills/chief-of-staff/process/bin/
+# Types the Claude Code engine writes beside a loaded mod.
+/skills/chief-of-staff/mod/.claude-plugin/types/
 # Keep the setup examples' SQL migrations even where a global *.sql ignore applies.
 !skills/setup/**/*.sql

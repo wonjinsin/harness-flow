@@ -1,0 +1,60 @@
+// Package git finds and prepares the repositories of the user.
+package git
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	outport "cos/internal/core/port/out"
+	"cos/internal/pkg/apperror"
+	"cos/internal/pkg/program"
+)
+
+const localLimit = 5 * time.Second
+
+var repoName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// Checkouts looks for repositories in root. Without a root it uses the folder that holds the main checkout of the
+// tool, also when the tool runs from a worktree.
+type Checkouts struct {
+	root       string
+	toolFolder string
+}
+
+var _ outport.Checkouts = (*Checkouts)(nil)
+
+func NewCheckouts(root, toolFolder string) *Checkouts {
+	return &Checkouts{root: root, toolFolder: toolFolder}
+}
+
+func (c *Checkouts) Find(ctx context.Context, repo string) (string, error) {
+	root := c.root
+	if root == "" {
+		main, err := MainCheckout(ctx, c.toolFolder)
+		if err != nil {
+			return "", err
+		}
+		root = filepath.Dir(main)
+	}
+	folder := filepath.Join(root, repo)
+	if _, err := os.Stat(filepath.Join(folder, ".git")); err != nil || !repoName.MatchString(repo) {
+		return "", apperror.Fail("no_repository", "%s is not a repository in %s", repo, root)
+	}
+	return folder, nil
+}
+
+// MainCheckout returns the main checkout of the repository that holds the folder.
+func MainCheckout(ctx context.Context, folder string) (string, error) {
+	shared, err := run(ctx, folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	return filepath.Dir(shared), err
+}
+
+func run(ctx context.Context, folder string, args ...string) (string, error) {
+	call := program.Call{Args: append([]string{"git", "-C", folder}, args...), Limit: localLimit}
+	text, err := program.Output(ctx, call)
+	return strings.TrimSpace(text), err
+}
