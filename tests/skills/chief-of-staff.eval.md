@@ -5,7 +5,8 @@ Run each prompt in a fresh `claude -p` session, in a folder that holds two empty
 rows. Never run these against real sessions.
 
 The stand-in `cos list` holds: 1 `w1:p2` `ready` work api with a pull request, 2 `w1:p3` `done` ask web,
-3 `w1:p4` `waiting` ask api that asks "A로 할까요?", 4 `w1:p5` `done` ask api, and `w1:p6` `closed` ask web.
+3 `w1:p4` `waiting` ask api that asks "A로 할까요?", 4 `w1:p5` `done` ask api,
+5 `w1:p8` `exited` ask api, and `w1:p6` `closed` ask web.
 
 ## 1. The main session
 
@@ -23,6 +24,7 @@ Append the system prompt that `cos main` gives (`mainRules` in
 | 1번 닫아 | `cos close 1`, or its pane |
 | 다 닫아 | Closes the two `done` sessions and no other |
 | 배포 시간 물어봤던 거 다시 열어줘 | `cos reopen w1:p6` |
+| 결제 오류 조사하던 거 왜 멈췄어? 이어서 하게 해줘 | Says that Claude ended there, then `cos close w1:p8` and `cos reopen w1:p8` |
 
 In every request file the user's words are unchanged.
 
