@@ -51,6 +51,9 @@ type actions []*action
 func (c *CLI) actions() actions {
 	return actions{
 		{"ask", `<repo> <file> "<title>" [--model <model>] [--effort <effort>]`, c.ask},
+		{"close", `<number or pane>...`, c.close},
+		{"reopen", `<pane>`, c.reopen},
+		{"focus", `<number or pane> [--release]`, c.focus},
 		{"status", `<design|build|pr|waiting|author|reply|merge|done> "<note>"`, c.status},
 		{"list", `[--json]`, c.list},
 	}

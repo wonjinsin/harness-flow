@@ -12,6 +12,25 @@ type AskCommand struct {
 	Choice  domain.Choice
 }
 
+// CloseCommand closes sessions. A target is a number of the board or a pane.
+type CloseCommand struct {
+	Caller  string
+	Targets []string
+}
+
+// ReopenCommand resumes a closed session, named by the pane it had.
+type ReopenCommand struct {
+	Caller string
+	PaneID string
+}
+
+// FocusCommand moves the keyboard to a session. Released, the pane of the caller first lets go of what holds it.
+type FocusCommand struct {
+	Caller     string
+	Target     string
+	IsReleased bool
+}
+
 // ReportCommand is what the session in the pane of the caller says about itself.
 type ReportCommand struct {
 	Caller string

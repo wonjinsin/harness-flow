@@ -94,6 +94,14 @@ func (t *Terminal) Prompt(ctx context.Context, paneID, text string) error {
 	return tell(ctx, "agent", "prompt", paneID, text)
 }
 
+func (t *Terminal) Focus(ctx context.Context, paneID string) error {
+	return tell(ctx, "agent", "focus", paneID)
+}
+
+func (t *Terminal) PressEscape(ctx context.Context, paneID string) error {
+	return tell(ctx, "pane", "send-keys", paneID, "esc")
+}
+
 // Start waits for the shell of a new pane, which takes a moment to be ready.
 func (t *Terminal) Start(ctx context.Context, launch domain.Launch) error {
 	options, err := optionsOf(launch)
@@ -126,6 +134,9 @@ func (t *Terminal) Start(ctx context.Context, launch domain.Launch) error {
 
 func optionsOf(launch domain.Launch) ([]string, error) {
 	options := []string{"--append-system-prompt-file", launch.RulesPath}
+	if launch.SessionID != "" {
+		options = append(options, "--resume", launch.SessionID)
+	}
 	if launch.Choice.Model != "" {
 		options = append(options, "--model", launch.Choice.Model)
 	}

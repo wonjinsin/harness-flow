@@ -104,6 +104,17 @@ func (s *Session) Report(phase Phase, note string) {
 	s.Note = OneLine(note)
 }
 
+// Close keeps what it takes to resume the session. A nil pane is gone already, and so is what it could tell.
+func (s *Session) Close(pane *Pane, now time.Time) {
+	if pane == nil {
+		return
+	}
+	if pane.SessionID != "" {
+		s.SessionID = pane.SessionID
+	}
+	s.ActiveAt = now
+}
+
 // Observe takes in what the terminal shows of an open session.
 func (s *Session) Observe(pane *Pane, now time.Time) {
 	if state := s.judge(pane.Status); state != s.State {

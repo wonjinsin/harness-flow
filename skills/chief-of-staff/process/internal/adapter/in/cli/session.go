@@ -36,6 +36,28 @@ func (c *CLI) ask(ctx context.Context, args []string) error {
 	return c.sessions.Ask(ctx, cmd, c.say)
 }
 
+func (c *CLI) close(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return errUsage
+	}
+	return c.sessions.Close(ctx, command.CloseCommand{Caller: c.caller, Targets: args}, c.say)
+}
+
+func (c *CLI) reopen(ctx context.Context, args []string) error {
+	if len(args) != 1 {
+		return errUsage
+	}
+	return c.sessions.Reopen(ctx, command.ReopenCommand{Caller: c.caller, PaneID: args[0]}, c.say)
+}
+
+func (c *CLI) focus(ctx context.Context, args []string) error {
+	isReleased := len(args) == 2 && args[1] == "--release"
+	if len(args) != 1 && !isReleased {
+		return errUsage
+	}
+	return c.sessions.Focus(ctx, command.FocusCommand{Caller: c.caller, Target: args[0], IsReleased: isReleased})
+}
+
 func (c *CLI) status(ctx context.Context, args []string) error {
 	if len(args) != 2 || !domain.Phase(args[0]).IsReportable() {
 		return errUsage

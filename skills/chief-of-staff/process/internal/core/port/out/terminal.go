@@ -20,6 +20,8 @@ type Terminal interface {
 	ClosePane(ctx context.Context, paneID string) error
 	Start(ctx context.Context, launch domain.Launch) error
 	Prompt(ctx context.Context, paneID, text string) error
+	Focus(ctx context.Context, paneID string) error
+	PressEscape(ctx context.Context, paneID string) error
 }
 
 // RuleProvider holds the rules each kind of session is started with.

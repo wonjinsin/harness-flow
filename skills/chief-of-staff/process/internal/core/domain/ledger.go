@@ -2,6 +2,7 @@ package domain
 
 import (
 	"slices"
+	"strconv"
 	"time"
 
 	"cos/internal/pkg/apperror"
@@ -22,10 +23,17 @@ func (l *Ledger) Find(paneID string) *Session {
 	return nil
 }
 
-// Add gives the session its pane and remembers it as the newest one.
+// Add remembers the session of the pane as the newest one.
 func (l *Ledger) Add(paneID string, session *Session) {
 	session.PaneID = paneID
 	l.Sessions = append(l.Sessions, session)
+}
+
+// Seat gives the session a new pane. A session that is opened again moves there, and its three days start again.
+func (l *Ledger) Seat(paneID string, session *Session, now time.Time) {
+	l.Sessions = slices.DeleteFunc(l.Sessions, func(s *Session) bool { return s == session })
+	session.ActiveAt = now
+	l.Add(paneID, session)
 }
 
 func (l *Ledger) Remove(paneID string) {
@@ -49,6 +57,41 @@ func (l *Ledger) Home(panes Panes, caller string) *Pane {
 		return nil
 	}
 	return panes.Find(caller)
+}
+
+// Closed returns the session to resume in a new pane.
+func (l *Ledger) Closed(paneID string, panes Panes) (*Session, error) {
+	s := l.Find(paneID)
+	if s != nil && panes.Find(paneID) != nil {
+		return nil, apperror.Fail("still_open", "%s is still open", paneID)
+	}
+	if s == nil || s.SessionID == "" {
+		return nil, apperror.Fail("no_saved_session", "no saved session for %s", paneID)
+	}
+	return s, nil
+}
+
+// Resolve turns numbers of the board and pane IDs into pane IDs, each once. One wrong target fails them all.
+func (l *Ledger) Resolve(targets []string, seats Seats) ([]string, error) {
+	numbers := map[string]string{}
+	for id, number := range l.Numbers(seats) {
+		numbers[strconv.Itoa(number)] = id
+	}
+	var ids []string
+	for _, target := range targets {
+		id := target
+		if _, err := strconv.Atoi(target); err == nil {
+			if id = numbers[target]; id == "" {
+				return nil, apperror.Fail("no_number", "no open session has the number %s", target)
+			}
+		} else if l.Find(target) == nil {
+			return nil, apperror.Fail("not_ours", "cos did not open %s", target)
+		}
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
 }
 
 // CheckSeat refuses one more session of the kind when every seat is taken.

@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -35,6 +36,7 @@ type world struct {
 	onStart   func(domain.Launch)
 	lastPane  int
 	noLayouts bool
+	keys      []string
 }
 
 func newWorld(t *testing.T) *world {
@@ -187,6 +189,16 @@ func (w *world) ClosePane(_ context.Context, paneID string) error {
 	return nil
 }
 
+func (w *world) Focus(_ context.Context, paneID string) error {
+	w.keys = append(w.keys, "focus "+paneID)
+	return nil
+}
+
+func (w *world) PressEscape(_ context.Context, paneID string) error {
+	w.keys = append(w.keys, "esc "+paneID)
+	return nil
+}
+
 func (w *world) Start(_ context.Context, launch domain.Launch) error {
 	if w.onStart != nil {
 		w.onStart(launch)
@@ -195,7 +207,8 @@ func (w *world) Start(_ context.Context, launch domain.Launch) error {
 		return err
 	}
 	w.started[launch.PaneID] = launch
-	w.agents[launch.PaneID] = &domain.Pane{Agent: "claude", Status: "idle", SessionID: "id-" + launch.PaneID}
+	id := cmp.Or(launch.SessionID, "id-"+launch.PaneID)
+	w.agents[launch.PaneID] = &domain.Pane{Agent: "claude", Status: "idle", SessionID: id}
 	return nil
 }
 

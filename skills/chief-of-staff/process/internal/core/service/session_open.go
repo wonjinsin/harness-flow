@@ -17,7 +17,8 @@ func (s *SessionService) Ask(ctx context.Context, cmd command.AskCommand, opened
 	}
 	session := domain.NewSession(domain.Ask, cmd.Repo, cmd.Title, time.Now())
 	session.Folder = folder
-	if err := s.give(ctx, session, cmd.Caller); err != nil {
+	err = s.place(ctx, cmd.Caller, func(*domain.Ledger, domain.Panes) (*domain.Session, error) { return session, nil })
+	if err != nil {
 		return err
 	}
 	opened(session.PaneID)
@@ -27,13 +28,20 @@ func (s *SessionService) Ask(ctx context.Context, cmd command.AskCommand, opened
 	return s.send(ctx, session, cmd.Request)
 }
 
-// give makes a pane for the session. It is remembered before the lock is let go, so no pane is ever unknown.
-func (s *SessionService) give(ctx context.Context, session *domain.Session, caller string) error {
+// pick chooses the session that gets the next pane, from what is remembered at that moment.
+type pick func(*domain.Ledger, domain.Panes) (*domain.Session, error)
+
+// place makes a pane for a session. It is remembered before the lock is let go, so no pane is ever unknown.
+func (s *SessionService) place(ctx context.Context, caller string, choose pick) error {
 	if caller == "" {
 		return apperror.Fail("no_pane", "run it in a herdr pane")
 	}
 	return s.sessionRepository.Update(ctx, func(ledger *domain.Ledger) error {
 		panes, err := s.terminal.Panes(ctx)
+		if err != nil {
+			return err
+		}
+		session, err := choose(ledger, panes)
 		if err != nil {
 			return err
 		}
@@ -48,7 +56,7 @@ func (s *SessionService) give(ctx context.Context, session *domain.Session, call
 		if err != nil {
 			return err
 		}
-		ledger.Add(paneID, session)
+		ledger.Seat(paneID, session, time.Now())
 		return nil
 	})
 }
