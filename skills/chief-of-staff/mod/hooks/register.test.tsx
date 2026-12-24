@@ -164,7 +164,7 @@ describe('board', () => {
     await world.start($)
     const ui = await $.ui.mount(PANE)
     const text = await textOf(ui)
-    for (const part of ['2  결정해 주세요', '1분째', '환율 문의', '요청 · web · 🌀 w1:p3', '→ A로 할까요?']) {
+    for (const part of ['결정해 주세요', '1분째', '환율 문의', '요청 · web · 🌀 w1:p3', '→ A로 할까요?']) {
       expect(text).toMatch(part)
     }
     await ui.unmount()
@@ -204,11 +204,12 @@ describe('board', () => {
   })
 
   test('a narrow board keeps the state and the title of every card', async ($, on) => {
-    const world = worldOf(on, { list: [WORK, ASK] })
+    const world = worldOf(on, { list: [WORK, { ...ASK, number: 12 }] })
     await world.start($)
     const ui = await $.ui.mount(NARROW)
+    // The terminal draws the hotkey in front of a row, so a number up to 9 is not said twice.
     const rows = (await ui.findAll({ type: 'Button' })).map(button => button.text)
-    expect(rows).toEqual(['1  코멘트 봐 주세요  <b> 로그인 & 세션', '2  작업 중  환율 문의'])
+    expect(rows).toEqual(['코멘트 봐 주세요  <b> 로그인 & 세션', '12  작업 중  환율 문의'])
     await ui.unmount()
   })
 

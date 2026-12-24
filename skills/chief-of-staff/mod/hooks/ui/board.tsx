@@ -102,7 +102,12 @@ function statusOf({ Box, Text }: UI, { board, run, githubAt }: View) {
 const timeOf = (at: number) => new Date(at).toTimeString().slice(0, 5)
 
 /** The digit that goes to the session; the board takes it only while it has the keyboard. */
-const hotkeyOf = ({ number }: Worker) => (number !== null && number <= 9 ? { hotkey: String(number) } : {})
+const hotkeyOf = ({ number }: Worker) => (hasHotkey(number) ? { hotkey: String(number) } : {})
+
+const hasHotkey = (number: number | null) => number !== null && number <= 9
+
+/** The number of a session, where the terminal does not already draw it as the hotkey of the button. */
+const numberOf = ({ number }: Worker) => (hasHotkey(number) ? '' : `${number}  `)
 
 function drawRow({ Button, Text }: UI, worker: Worker, view: View) {
   const { turn, title } = cardOf(worker, view.board.lookedAt)
@@ -110,7 +115,7 @@ function drawRow({ Button, Text }: UI, worker: Worker, view: View) {
   return (
     <Button key={worker.pane} label={title} plain {...hotkeyOf(worker)} onPress={() => view.go(worker.pane)}>
       <Text wrap="truncate-end">
-        <Text color={turn.color} bold>{`${worker.number}  ${turn.label}`}</Text>
+        <Text color={turn.color} bold>{`${numberOf(worker)}${turn.label}`}</Text>
         <Text color={FG}>{`  ${title}`}</Text>
       </Text>
     </Button>
@@ -132,7 +137,7 @@ function drawCard(ui: UI, worker: Worker, card: Card, view: View) {
       <Button key={worker.pane} label={card.title} plain {...hotkeyOf(worker)} onPress={() => view.go(worker.pane)}>
         <Box flexDirection="column">
           <Text wrap="truncate-end">
-            <Text color={turn.color} bold>{`▌${worker.number}  ${turn.label}`}</Text>
+            <Text color={turn.color} bold>{`▌  ${numberOf(worker)}${turn.label}`}</Text>
             <Text color={SOFT}>{`  ${[turn.hint, card.since].filter(Boolean).join(' · ')}`}</Text>
           </Text>
           <Text wrap="truncate-end">
