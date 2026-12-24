@@ -71,6 +71,21 @@ func (l *Ledger) Closed(paneID string, panes Panes) (*Session, error) {
 	return s, nil
 }
 
+// last returns the newest open and the newest closed session that has the work. Claude may have dropped an older
+// conversation, so only one that was closed within three days counts.
+func (l *Ledger) last(panes Panes, now time.Time, hasWork func(*Session) bool) (open, closed *Session) {
+	for _, s := range l.Sessions {
+		switch {
+		case !hasWork(s):
+		case panes.Find(s.PaneID) != nil:
+			open = s
+		case s.canResume(now):
+			closed = s
+		}
+	}
+	return open, closed
+}
+
 // Resolve turns numbers of the board and pane IDs into pane IDs, each once. One wrong target fails them all.
 func (l *Ledger) Resolve(targets []string, seats Seats) ([]string, error) {
 	numbers := map[string]string{}

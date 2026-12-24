@@ -18,6 +18,7 @@ type Closed func(paneID string)
 type SessionUseCase interface {
 	Ask(ctx context.Context, cmd command.AskCommand, opened Opened) error
 	Work(ctx context.Context, cmd command.WorkCommand, opened Opened) error
+	Review(ctx context.Context, cmd command.ReviewCommand, opened Opened) error
 	Close(ctx context.Context, cmd command.CloseCommand, closed Closed) error
 	Reopen(ctx context.Context, cmd command.ReopenCommand, opened Opened) error
 	Focus(ctx context.Context, cmd command.FocusCommand) error

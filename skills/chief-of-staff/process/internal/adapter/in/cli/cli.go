@@ -52,6 +52,7 @@ func (c *CLI) actions() actions {
 	return actions{
 		{"ask", `<repo> <file> "<title>" [--model <model>] [--effort <effort>]`, c.ask},
 		{"work", `<repo> <branch> <file> "<title>" [--model <model>] [--effort <effort>]`, c.work},
+		{"review", `<repo> <pull request URL> ["<title>"] [--model <model>] [--effort <effort>]`, c.review},
 		{"close", `<number or pane>...`, c.close},
 		{"reopen", `<pane>`, c.reopen},
 		{"focus", `<number or pane> [--release]`, c.focus},

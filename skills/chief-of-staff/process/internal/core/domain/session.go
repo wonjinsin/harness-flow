@@ -14,8 +14,9 @@ const (
 type Kind string
 
 const (
-	Ask  Kind = "ask"
-	Work Kind = "work"
+	Ask    Kind = "ask"
+	Work   Kind = "work"
+	Review Kind = "review"
 )
 
 // Everything that differs between the kinds is in this table.
@@ -27,10 +28,13 @@ var kinds = map[Kind]struct {
 	hearsOldComments bool
 	// mergeAnswers makes the merge the answer to what the session last asked.
 	mergeAnswers bool
+	// endsWithPull makes the session over as soon as its pull requests are.
+	endsWithPull bool
 	choice       Choice
 }{
-	Ask:  {takesSeat: true, ownsPulls: true},
-	Work: {ownsPulls: true, hearsOldComments: true, mergeAnswers: true},
+	Ask:    {takesSeat: true, ownsPulls: true},
+	Work:   {ownsPulls: true, hearsOldComments: true, mergeAnswers: true},
+	Review: {takesSeat: true, endsWithPull: true, choice: Choice{Model: "opus", Effort: "xhigh"}},
 }
 
 // Choice is the model and the effort of a session; an empty field leaves it to the default.
@@ -173,6 +177,8 @@ func (s *Session) judge(status string, now time.Time) (state, why string) {
 		return string(Working), ""
 	case kinds[s.Kind].ownsPulls && s.Stage == InPull:
 		return s.judgePulls(now)
+	case kinds[s.Kind].endsWithPull && s.Pulls.areOver():
+		return s.judgeOver()
 	case s.Phase == Working:
 		return stateIdle, ""
 	}

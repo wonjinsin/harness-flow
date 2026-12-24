@@ -45,22 +45,13 @@ func (l *Ledger) MadeWorktree(folder string) bool {
 	return false
 }
 
-// WorkOn returns the closed session that goes on with the branch; nil means that a new one starts. Claude may have
-// dropped an older conversation, so only one of the last three days goes on.
+// WorkOn returns the closed session that goes on with the branch; nil means that a new one starts.
 func (l *Ledger) WorkOn(repo, branch string, panes Panes, now time.Time) (*Session, error) {
-	var last *Session
-	for _, s := range l.Sessions {
-		if s.Repo != repo || s.Branch != branch {
-			continue
-		}
-		if panes.Find(s.PaneID) != nil {
-			return nil, apperror.Fail("already_works", "%s already works on %s in %s", s.PaneID, branch, repo)
-		}
-		if s.canResume(now) {
-			last = s
-		}
+	open, closed := l.last(panes, now, func(s *Session) bool { return s.Repo == repo && s.Branch == branch })
+	if open != nil {
+		return nil, apperror.Fail("already_works", "%s already works on %s in %s", open.PaneID, branch, repo)
 	}
-	return last, nil
+	return closed, nil
 }
 
 // StaleWork returns the sessions whose worktree can go: closed for three days, and no newer session uses it.

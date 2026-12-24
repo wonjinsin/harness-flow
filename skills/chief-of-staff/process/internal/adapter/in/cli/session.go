@@ -59,6 +59,24 @@ func (c *CLI) work(ctx context.Context, args []string) error {
 	}, c.sayOpened)
 }
 
+func (c *CLI) review(ctx context.Context, args []string) error {
+	args, choice, err := splitChoice(args, 2)
+	if err != nil {
+		return err
+	}
+	if len(args) != 2 && len(args) != 3 {
+		return errUsage
+	}
+	if err := checkPull(args[1]); err != nil {
+		return err
+	}
+	cmd := command.ReviewCommand{Caller: c.caller, Repo: args[0], URL: args[1], Choice: choice}
+	if len(args) == 3 {
+		cmd.Title = args[2]
+	}
+	return c.sessions.Review(ctx, cmd, c.sayOpened)
+}
+
 func (c *CLI) sayOpened(paneID, resumed string) {
 	if resumed != "" {
 		paneID += " (resumed " + resumed + ")"

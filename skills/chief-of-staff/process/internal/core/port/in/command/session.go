@@ -22,6 +22,15 @@ type WorkCommand struct {
 	Choice  domain.Choice
 }
 
+// ReviewCommand opens a session that reviews a pull request, or goes on with the one that did.
+type ReviewCommand struct {
+	Caller string
+	Repo   string
+	URL    string
+	Title  string
+	Choice domain.Choice
+}
+
 // CloseCommand closes sessions. A target is a number of the board or a pane.
 type CloseCommand struct {
 	Caller  string
