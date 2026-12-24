@@ -192,6 +192,14 @@ describe('board', () => {
     await ui.unmount()
   })
 
+  test('the header counts the sessions of each group', async ($, on) => {
+    const world = worldOf(on, { list: [WORK, ASK] })
+    await world.start($)
+    const ui = await $.ui.mount(PANE)
+    expect(await textOf(ui)).toMatch('내 차례 1   Claude 차례 1   남 차례 0   끝 0')
+    await ui.unmount()
+  })
+
   test('a card links to its PRs outside the part that goes to the session', async ($, on) => {
     const world = worldOf(on, { list: [WORK] })
     await world.start($)
