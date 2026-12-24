@@ -12,6 +12,16 @@ type AskCommand struct {
 	Choice  domain.Choice
 }
 
+// WorkCommand opens a session with a worktree of its own for the branch, or goes on with the one that had it.
+type WorkCommand struct {
+	Caller  string
+	Repo    string
+	Branch  string
+	Title   string
+	Request string
+	Choice  domain.Choice
+}
+
 // CloseCommand closes sessions. A target is a number of the board or a pane.
 type CloseCommand struct {
 	Caller  string

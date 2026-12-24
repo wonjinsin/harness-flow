@@ -33,7 +33,36 @@ func (c *CLI) ask(ctx context.Context, args []string) error {
 		return err
 	}
 	cmd := command.AskCommand{Caller: c.caller, Repo: args[0], Title: args[2], Request: request, Choice: choice}
-	return c.sessions.Ask(ctx, cmd, c.say)
+	return c.sessions.Ask(ctx, cmd, c.sayOpened)
+}
+
+func (c *CLI) work(ctx context.Context, args []string) error {
+	args, choice, err := splitChoice(args, 4)
+	if err != nil {
+		return err
+	}
+	if len(args) != 4 {
+		return errUsage
+	}
+	request, err := readRequest(args[2], scratchpads())
+	if err != nil {
+		return err
+	}
+	return c.sessions.Work(ctx, command.WorkCommand{
+		Caller:  c.caller,
+		Repo:    args[0],
+		Branch:  args[1],
+		Title:   args[3],
+		Request: request,
+		Choice:  choice,
+	}, c.sayOpened)
+}
+
+func (c *CLI) sayOpened(paneID, resumed string) {
+	if resumed != "" {
+		paneID += " (resumed " + resumed + ")"
+	}
+	c.say(paneID)
 }
 
 func (c *CLI) close(ctx context.Context, args []string) error {
@@ -47,7 +76,7 @@ func (c *CLI) reopen(ctx context.Context, args []string) error {
 	if len(args) != 1 {
 		return errUsage
 	}
-	return c.sessions.Reopen(ctx, command.ReopenCommand{Caller: c.caller, PaneID: args[0]}, c.say)
+	return c.sessions.Reopen(ctx, command.ReopenCommand{Caller: c.caller, PaneID: args[0]}, c.sayOpened)
 }
 
 func (c *CLI) focus(ctx context.Context, args []string) error {
@@ -74,6 +103,13 @@ func (c *CLI) status(ctx context.Context, args []string) error {
 		c.say(doneNote)
 	}
 	return nil
+}
+
+func (c *CLI) check(ctx context.Context, args []string) error {
+	if len(args) > 0 {
+		return errUsage
+	}
+	return c.sessions.Check(ctx)
 }
 
 func (c *CLI) list(ctx context.Context, args []string) error {

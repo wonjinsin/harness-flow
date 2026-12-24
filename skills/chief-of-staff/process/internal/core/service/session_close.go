@@ -60,16 +60,28 @@ func (s *SessionService) resolve(ctx context.Context, caller string,
 }
 
 func (s *SessionService) Reopen(ctx context.Context, cmd command.ReopenCommand, opened inport.Opened) error {
-	var session *domain.Session
-	err := s.place(ctx, cmd.Caller, func(ledger *domain.Ledger, panes domain.Panes) (*domain.Session, error) {
-		var err error
-		session, err = ledger.Closed(cmd.PaneID, panes)
-		return session, err
+	ledger, err := s.sessionProvider.Load(ctx)
+	if err != nil {
+		return err
+	}
+	panes, err := s.terminal.Panes(ctx)
+	if err != nil {
+		return err
+	}
+	session, err := ledger.Closed(cmd.PaneID, panes)
+	if err != nil {
+		return err
+	}
+	if err := s.restoreWorktree(ctx, session); err != nil {
+		return err
+	}
+	session, _, err = s.place(ctx, cmd.Caller, func(ledger *domain.Ledger, panes domain.Panes) (*domain.Session, error) {
+		return ledger.Closed(cmd.PaneID, panes)
 	})
 	if err != nil {
 		return err
 	}
-	opened(session.PaneID)
+	opened(session.PaneID, "")
 	return s.resume(ctx, session, domain.Choice{})
 }
 

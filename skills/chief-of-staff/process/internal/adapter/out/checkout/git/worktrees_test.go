@@ -1,0 +1,178 @@
+package git_test
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"cos/internal/adapter/out/checkout/git"
+	"cos/internal/core/domain"
+	"cos/internal/pkg/apperror"
+)
+
+var ctx = context.Background()
+
+func run(t *testing.T, folder string, args ...string) string {
+	t.Helper()
+	identity := []string{"-C", folder, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}
+	output, err := exec.Command("git", append(identity, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %s", args, output)
+	}
+	return strings.TrimSpace(string(output))
+}
+
+func commit(t *testing.T, folder, name string) string {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(folder, name), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(t, folder, "add", name)
+	run(t, folder, "commit", "-q", "-m", name)
+	return run(t, folder, "rev-parse", "HEAD")
+}
+
+// clone returns a repository whose origin is a second one, both on the branch trunk.
+func clone(t *testing.T) (origin, repo string) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, repo = root+"/origin", root+"/api"
+	run(t, root, "init", "-q", "-b", "trunk", origin)
+	commit(t, origin, "first")
+	run(t, root, "clone", "-q", origin, repo)
+	return origin, repo
+}
+
+func newCheckouts(repo string) *git.Checkouts { return git.NewCheckouts(filepath.Dir(repo), repo) }
+
+func addWorktree(t *testing.T, repo, branch string) domain.Worktree {
+	t.Helper()
+	tree := domain.NewWorktree(repo, branch)
+	if err := newCheckouts(repo).AddWorktree(ctx, tree); err != nil {
+		t.Fatal(err)
+	}
+	return tree
+}
+
+func TestCheckouts_AddWorktree(t *testing.T) {
+	t.Parallel()
+	t.Run("ticket works in a worktree of its own from the newest commit", func(t *testing.T) {
+		origin, repo := clone(t)
+		newest := commit(t, origin, "second")
+		tree := addWorktree(t, repo, "fix/login")
+		if got := run(t, tree.Folder, "rev-parse", "HEAD"); got != newest {
+			t.Errorf("starts at %s; want %s", got, newest)
+		}
+		if got := run(t, tree.Folder, "branch", "--show-current"); got != "fix/login" {
+			t.Errorf("on branch %s", got)
+		}
+		if got := run(t, repo, "config", "--default", "none", "branch.fix/login.merge"); got != "none" {
+			t.Errorf("a push would go to %s", got)
+		}
+	})
+	t.Run("ticket keeps its worktree out of the status of the checkout", func(t *testing.T) {
+		_, repo := clone(t)
+		addWorktree(t, repo, "a")
+		addWorktree(t, repo, "b")
+		if got := run(t, repo, "status", "--porcelain"); got != "" {
+			t.Errorf("status %q", got)
+		}
+		text, _ := os.ReadFile(repo + "/.git/info/exclude")
+		if got := strings.Count(string(text), "/.worktrees/"); got != 1 {
+			t.Errorf("excluded %d times", got)
+		}
+	})
+	t.Run("a branch that is there already is checked out as it is", func(t *testing.T) {
+		_, repo := clone(t)
+		tree := addWorktree(t, repo, "fix")
+		own := commit(t, tree.Folder, "own")
+		run(t, repo, "worktree", "remove", tree.Folder)
+		addWorktree(t, repo, "fix")
+		if got := run(t, tree.Folder, "rev-parse", "HEAD"); got != own {
+			t.Errorf("at %s; want %s", got, own)
+		}
+	})
+	t.Run("a branch that only the origin has goes on from there", func(t *testing.T) {
+		origin, repo := clone(t)
+		run(t, origin, "switch", "-q", "-c", "fix")
+		own := commit(t, origin, "own")
+		run(t, origin, "switch", "-q", "trunk")
+		tree := addWorktree(t, repo, "fix")
+		if got := run(t, tree.Folder, "rev-parse", "HEAD"); got != own {
+			t.Errorf("at %s; want %s", got, own)
+		}
+	})
+	t.Run("what is no branch name is refused", func(t *testing.T) {
+		_, repo := clone(t)
+		for _, branch := range []string{"", "a..b", "-d", "a b", "@{-1}"} {
+			err := newCheckouts(repo).AddWorktree(ctx, domain.NewWorktree(repo, branch))
+			if !apperror.Has(err, "bad_branch") {
+				t.Errorf("%q: error %v", branch, err)
+			}
+		}
+	})
+	t.Run("an origin that cannot be reached is a failure", func(t *testing.T) {
+		origin, repo := clone(t)
+		if err := os.RemoveAll(origin); err != nil {
+			t.Fatal(err)
+		}
+		tree := domain.NewWorktree(repo, "fix")
+		if err := newCheckouts(repo).AddWorktree(ctx, tree); err == nil || newCheckouts(repo).HasCheckout(ctx, tree.Folder) {
+			t.Errorf("error %v", err)
+		}
+	})
+}
+
+func TestCheckouts_RemoveWorktree(t *testing.T) {
+	t.Parallel()
+	branchOf := func(t *testing.T, repo string, tree domain.Worktree) string {
+		t.Helper()
+		branch, err := newCheckouts(repo).RemovableBranch(ctx, tree.Folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return branch
+	}
+	t.Run("a clean worktree goes and its branch stays", func(t *testing.T) {
+		_, repo := clone(t)
+		tree := addWorktree(t, repo, "fix")
+		run(t, tree.Folder, "switch", "-q", "-c", "renamed")
+		if got := branchOf(t, repo, tree); got != "renamed" {
+			t.Errorf("branch %q", got)
+		}
+		if err := newCheckouts(repo).RemoveWorktree(ctx, tree.Folder); err != nil {
+			t.Fatal(err)
+		}
+		if newCheckouts(repo).HasCheckout(ctx, tree.Folder) || run(t, repo, "branch", "--list", "renamed") == "" {
+			t.Error("the folder stayed or the branch went")
+		}
+	})
+	t.Run("a worktree that would lose work is kept", func(t *testing.T) {
+		_, repo := clone(t)
+		untracked, ignored, detached := addWorktree(t, repo, "a"), addWorktree(t, repo, "b"), addWorktree(t, repo, "c")
+		if err := os.WriteFile(untracked.Folder+"/new", nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(repo+"/.git/info/exclude", []byte("/.worktrees/\nplan.md\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(ignored.Folder+"/plan.md", nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		run(t, detached.Folder, "switch", "-q", "--detach")
+		for _, tree := range []domain.Worktree{untracked, ignored, detached} {
+			if got := branchOf(t, repo, tree); got != "" {
+				t.Errorf("%s can go with its branch %q", tree.Folder, got)
+			}
+		}
+		if err := newCheckouts(repo).RemoveWorktree(ctx, untracked.Folder); err == nil {
+			t.Error("the removal was forced")
+		}
+	})
+}

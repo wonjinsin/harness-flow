@@ -54,7 +54,15 @@ func MainCheckout(ctx context.Context, folder string) (string, error) {
 }
 
 func run(ctx context.Context, folder string, args ...string) (string, error) {
-	call := program.Call{Args: append([]string{"git", "-C", folder}, args...), Limit: localLimit}
-	text, err := program.Output(ctx, call)
+	text, err := program.Output(ctx, inside(folder, localLimit, args...))
 	return strings.TrimSpace(text), err
+}
+
+// inside is a git call in a folder. It never waits for a password: nobody would see the question.
+func inside(folder string, limit time.Duration, args ...string) program.Call {
+	return program.Call{
+		Args:  append([]string{"git", "-C", folder}, args...),
+		Limit: limit,
+		Env:   []string{"GIT_TERMINAL_PROMPT=0"},
+	}
 }

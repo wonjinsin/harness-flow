@@ -19,13 +19,13 @@ func askFrom(caller string) command.AskCommand {
 func ask(t *testing.T, w *world, cmd command.AskCommand) string {
 	t.Helper()
 	var opened string
-	if err := w.service().Ask(context.Background(), cmd, func(id string) { opened = id }); err != nil {
+	if err := w.service().Ask(context.Background(), cmd, func(id, _ string) { opened = id }); err != nil {
 		t.Fatalf("Ask() = %v", err)
 	}
 	return opened
 }
 
-func ignore(string) {}
+func ignore(string, string) {}
 
 func TestSessionService_Ask(t *testing.T) {
 	t.Parallel()
@@ -71,7 +71,7 @@ func TestSessionService_Ask(t *testing.T) {
 				t.Errorf("locked %v, remembered %v, told %q", w.isLocked, w.ledger.Find(launch.PaneID), told)
 			}
 		}
-		if err := w.service().Ask(ctx, askFrom(mainPane), func(id string) { told = id }); err != nil {
+		if err := w.service().Ask(ctx, askFrom(mainPane), func(id, _ string) { told = id }); err != nil {
 			t.Fatal(err)
 		}
 	})

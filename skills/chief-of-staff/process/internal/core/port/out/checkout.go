@@ -1,9 +1,20 @@
 package outport
 
-import "context"
+import (
+	"context"
+
+	"cos/internal/core/domain"
+)
 
 // Checkouts is git, on the repositories of the user.
 type Checkouts interface {
 	// Find returns the folder of a repository.
 	Find(ctx context.Context, repo string) (string, error)
+	HasCheckout(ctx context.Context, folder string) bool
+	// AddWorktree checks out the branch. A branch that is new starts at the newest commit of the default branch.
+	AddWorktree(ctx context.Context, tree domain.Worktree) error
+	// RemovableBranch returns the branch of a worktree, or "" when files or commits would be lost with the worktree.
+	RemovableBranch(ctx context.Context, folder string) (string, error)
+	// RemoveWorktree never forces, and keeps the branch.
+	RemoveWorktree(ctx context.Context, folder string) error
 }

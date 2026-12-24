@@ -17,32 +17,56 @@ func (s *SessionService) Ask(ctx context.Context, cmd command.AskCommand, opened
 	}
 	session := domain.NewSession(domain.Ask, cmd.Repo, cmd.Title, time.Now())
 	session.Folder = folder
-	err = s.place(ctx, cmd.Caller, func(*domain.Ledger, domain.Panes) (*domain.Session, error) { return session, nil })
+	return s.open(ctx, opening{
+		caller:  cmd.Caller,
+		choose:  func(*domain.Ledger, domain.Panes) (*domain.Session, error) { return session, nil },
+		choice:  cmd.Choice,
+		request: cmd.Request,
+	}, opened)
+}
+
+// opening is one request that needs a session: who asks, which session gets it, and what that is told.
+type opening struct {
+	caller  string
+	choose  choose
+	choice  domain.Choice
+	request string
+}
+
+// choose returns a new session, or a closed one to go on with, from what is remembered at that moment.
+type choose func(*domain.Ledger, domain.Panes) (*domain.Session, error)
+
+func (s *SessionService) open(ctx context.Context, o opening, opened inport.Opened) error {
+	session, resumed, err := s.place(ctx, o.caller, o.choose)
 	if err != nil {
 		return err
 	}
-	opened(session.PaneID)
-	if err := s.start(ctx, session, cmd.Choice); err != nil {
-		return s.takeBack(ctx, session, err)
+	opened(session.PaneID, resumed)
+	if resumed != "" {
+		err = s.resume(ctx, session, o.choice)
+	} else if err = s.start(ctx, session, o.choice); err != nil {
+		err = s.takeBack(ctx, session, err)
 	}
-	return s.send(ctx, session, cmd.Request)
+	if err != nil {
+		return err
+	}
+	return s.send(ctx, session, o.request)
 }
 
-// pick chooses the session that gets the next pane, from what is remembered at that moment.
-type pick func(*domain.Ledger, domain.Panes) (*domain.Session, error)
-
-// place makes a pane for a session. It is remembered before the lock is let go, so no pane is ever unknown.
-func (s *SessionService) place(ctx context.Context, caller string, choose pick) error {
+// place makes a pane for the chosen session and returns the pane it had before, if any. The session is remembered
+// before the lock is let go, so no pane is ever unknown.
+func (s *SessionService) place(ctx context.Context, caller string, choose choose) (*domain.Session, string, error) {
 	if caller == "" {
-		return apperror.Fail("no_pane", "run it in a herdr pane")
+		return nil, "", apperror.Fail("no_pane", "run it in a herdr pane")
 	}
-	return s.sessionRepository.Update(ctx, func(ledger *domain.Ledger) error {
+	var session *domain.Session
+	var before string
+	err := s.sessionRepository.Update(ctx, func(ledger *domain.Ledger) error {
 		panes, err := s.terminal.Panes(ctx)
 		if err != nil {
 			return err
 		}
-		session, err := choose(ledger, panes)
-		if err != nil {
+		if session, err = choose(ledger, panes); err != nil {
 			return err
 		}
 		if err := ledger.CheckSeat(session, panes); err != nil {
@@ -56,9 +80,11 @@ func (s *SessionService) place(ctx context.Context, caller string, choose pick) 
 		if err != nil {
 			return err
 		}
+		before = session.PaneID
 		ledger.Seat(paneID, session, time.Now())
 		return nil
 	})
+	return session, before, err
 }
 
 // newPane splits a tab of cos that has room, or makes the next tab, in the workspace of the caller.

@@ -51,10 +51,12 @@ type actions []*action
 func (c *CLI) actions() actions {
 	return actions{
 		{"ask", `<repo> <file> "<title>" [--model <model>] [--effort <effort>]`, c.ask},
+		{"work", `<repo> <branch> <file> "<title>" [--model <model>] [--effort <effort>]`, c.work},
 		{"close", `<number or pane>...`, c.close},
 		{"reopen", `<pane>`, c.reopen},
 		{"focus", `<number or pane> [--release]`, c.focus},
 		{"status", `<design|build|pr|waiting|author|reply|merge|done> "<note>"`, c.status},
+		{"check", ``, c.check},
 		{"list", `[--json]`, c.list},
 	}
 }
@@ -76,7 +78,7 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		}
 	}
 	for _, a := range known {
-		c.complain("usage: cos %s %s", a.name, a.usage)
+		c.complain("%s", strings.TrimSpace("usage: cos "+a.name+" "+a.usage))
 	}
 	return exitUsage
 }

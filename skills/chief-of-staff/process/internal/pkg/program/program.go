@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,8 @@ const pipeLimit = time.Second
 type Call struct {
 	Args  []string
 	Limit time.Duration
+	// Env is added to the environment of cos.
+	Env []string
 }
 
 type Result struct {
@@ -45,6 +48,7 @@ func Run(ctx context.Context, call Call) (Result, error) {
 	defer cancel()
 	name := filepath.Base(call.Args[0])
 	cmd := exec.CommandContext(ctx, call.Args[0], call.Args[1:]...)
+	cmd.Env = append(os.Environ(), call.Env...)
 	cmd.WaitDelay = pipeLimit
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

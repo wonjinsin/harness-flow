@@ -86,7 +86,7 @@ func TestSessionProvider_Load(t *testing.T) {
 
 func fullSession() *domain.Session {
 	return &domain.Session{
-		Kind: domain.Ask, Repo: "api", Folder: "/repos/api", Title: "왜 <b> & c", Note: "A or B?",
+		Kind: domain.Ask, Repo: "api", Folder: "/repos/api", Branch: "fix/a", Title: "왜 <b> & c", Note: "A or B?",
 		Phase: domain.Waiting, Stage: domain.Build, SessionID: "abc", ActiveAt: time.Unix(1000, 0),
 		State: "waiting", Since: time.Unix(900, 0),
 	}

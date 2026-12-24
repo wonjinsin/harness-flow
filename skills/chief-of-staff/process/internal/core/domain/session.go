@@ -11,7 +11,8 @@ const (
 type Kind string
 
 const (
-	Ask Kind = "ask"
+	Ask  Kind = "ask"
+	Work Kind = "work"
 )
 
 // Everything that differs between the kinds is in this table.
@@ -19,7 +20,8 @@ var kinds = map[Kind]struct {
 	takesSeat bool
 	choice    Choice
 }{
-	Ask: {takesSeat: true},
+	Ask:  {takesSeat: true},
+	Work: {},
 }
 
 // Choice is the model and the effort of a session; an empty field leaves it to the default.
@@ -73,6 +75,7 @@ type Session struct {
 	Kind      Kind
 	Repo      string
 	Folder    string
+	Branch    string
 	Title     string
 	Note      string
 	Phase     Phase
@@ -92,6 +95,8 @@ func (s *Session) TakesSeat() bool { return kinds[s.Kind].takesSeat }
 
 // Choose returns the model and the effort to start the session with.
 func (s *Session) Choose(choice Choice) Choice { return choice.Over(kinds[s.Kind].choice) }
+
+func (s *Session) canResume(now time.Time) bool { return s.SessionID != "" && s.isRecent(now) }
 
 func (s *Session) isRecent(now time.Time) bool { return now.Sub(s.ActiveAt) < keptFor }
 

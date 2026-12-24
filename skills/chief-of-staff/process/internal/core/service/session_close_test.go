@@ -77,7 +77,7 @@ func TestSessionService_Close(t *testing.T) {
 func reopen(w *world, paneID string) (string, error) {
 	var opened string
 	cmd := command.ReopenCommand{Caller: mainPane, PaneID: paneID}
-	err := w.service().Reopen(context.Background(), cmd, func(id string) { opened = id })
+	err := w.service().Reopen(context.Background(), cmd, func(id, _ string) { opened = id })
 	return opened, err
 }
 

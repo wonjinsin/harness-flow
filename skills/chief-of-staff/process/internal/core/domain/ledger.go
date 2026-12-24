@@ -148,7 +148,7 @@ func (l *Ledger) Observe(panes Panes, seats Seats, now time.Time) Rows {
 	for _, s := range l.Sessions {
 		number, isOpen := numbers[s.PaneID]
 		if !isOpen {
-			if s.SessionID != "" && s.isRecent(now) {
+			if s.canResume(now) {
 				closed = append(closed, &Row{State: StateClosed, Session: s})
 			}
 			continue

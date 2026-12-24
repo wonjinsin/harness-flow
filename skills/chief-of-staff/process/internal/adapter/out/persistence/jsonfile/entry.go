@@ -19,6 +19,7 @@ type entry struct {
 	Kind    domain.Kind  `json:"kind"`
 	Repo    string       `json:"repo"`
 	Folder  string       `json:"folder"`
+	Branch  string       `json:"branch,omitempty"`
 	Title   string       `json:"title,omitempty"`
 	Note    string       `json:"note,omitempty"`
 	Phase   domain.Phase `json:"phase"`
@@ -39,6 +40,7 @@ func encode(ledger *domain.Ledger) ([]byte, error) {
 			Kind:    s.Kind,
 			Repo:    s.Repo,
 			Folder:  s.Folder,
+			Branch:  s.Branch,
 			Title:   s.Title,
 			Note:    s.Note,
 			Phase:   s.Phase,
@@ -68,6 +70,7 @@ func decode(text []byte) (*domain.Ledger, error) {
 			Kind:      e.Kind,
 			Repo:      e.Repo,
 			Folder:    e.Folder,
+			Branch:    e.Branch,
 			Title:     e.Title,
 			Note:      e.Note,
 			Phase:     e.Phase,

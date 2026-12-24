@@ -37,18 +37,22 @@ type world struct {
 	lastPane  int
 	noLayouts bool
 	keys      []string
+	checkouts map[string]string
+	made      []string
+	isDirty   bool
 }
 
 func newWorld(t *testing.T) *world {
 	return &world{
-		t:        t,
-		ledger:   &domain.Ledger{},
-		tabs:     []*fakeTab{{domain.Tab{ID: "w1:t1", Label: "1", Number: 1}, map[string]domain.Rect{mainPane: area}}},
-		agents:   map[string]*domain.Pane{},
-		started:  map[string]domain.Launch{},
-		prompts:  map[string]string{},
-		refuses:  map[string]error{},
-		lastPane: 1,
+		t:         t,
+		ledger:    &domain.Ledger{},
+		tabs:      []*fakeTab{{domain.Tab{ID: "w1:t1", Label: "1", Number: 1}, map[string]domain.Rect{mainPane: area}}},
+		agents:    map[string]*domain.Pane{},
+		started:   map[string]domain.Launch{},
+		prompts:   map[string]string{},
+		refuses:   map[string]error{},
+		lastPane:  1,
+		checkouts: map[string]string{},
 	}
 }
 
@@ -120,6 +124,38 @@ func (w *world) Path(_ context.Context, kind domain.Kind) (string, error) {
 
 func (w *world) Find(_ context.Context, repo string) (string, error) {
 	return "/repos/" + repo, w.refuses["find"]
+}
+
+func (w *world) HasCheckout(_ context.Context, folder string) bool { return w.checkouts[folder] != "" }
+
+func (w *world) AddWorktree(_ context.Context, tree domain.Worktree) error {
+	if w.isLocked {
+		w.t.Error("a worktree is made under the ledger lock")
+	}
+	if err := w.refuses["worktree"]; err != nil {
+		return err
+	}
+	w.checkouts[tree.Folder] = tree.Branch
+	w.made = append(w.made, tree.Folder+" on "+tree.Branch)
+	return nil
+}
+
+func (w *world) RemovableBranch(_ context.Context, folder string) (string, error) {
+	if w.isDirty {
+		return "", nil
+	}
+	return w.checkouts[folder], nil
+}
+
+func (w *world) RemoveWorktree(_ context.Context, folder string) error {
+	if w.isLocked {
+		w.t.Error("a worktree is removed under the ledger lock")
+	}
+	if err := w.refuses["remove"]; err != nil {
+		return err
+	}
+	delete(w.checkouts, folder)
+	return nil
 }
 
 func (w *world) Panes(context.Context) (domain.Panes, error) {
