@@ -39,8 +39,8 @@ ended, err := program.Run(ctx, call)
 
 ## Worktrees
 
-- A worktree is ours when `made-by-cos` is in the folder that git keeps about it (`IsOurs`). The path
-  and the branch prove nothing: someone can make another one in the same place.
+- A worktree is ours when `made-by-cos` is in the folder that git keeps about it (`IsOurs`). The
+  path and the branch prove nothing: someone can make another one in the same place.
 - Whether a failed `git worktree add` left something of ours is not in its exit code. Make one only
   under the lock on the repository folder, and only where nothing is.
 
