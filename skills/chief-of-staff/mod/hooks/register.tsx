@@ -35,8 +35,30 @@ export const register: Register = on => {
   on('command.run', { command: 'cos' }, async $ => {
     const problem = await openBoard($)
 
-    return { text: problem === '' ? '현황판 패널을 열었어요.' : `현황판 패널을 못 열었어요: ${problem}` }
+    return { text: problem === '' ? '현황판 패널을 열었어요.' : notOpened(problem) }
   })
+
+  on('ui.key', { component: 'Prompt', key: 'p', ctrl: true }, async $ => {
+    await enterBoard($)
+
+    return {}
+  })
+
+  on('ui.key', { component: 'Pane', requestId: PANE, key: 'p', ctrl: true }, async $ => {
+    await leaveBoard($)
+
+    return {}
+  })
+
+  // The arrows of a board that is higher than its pane would scroll it, and not go to the next card.
+  on('ui.key', { component: 'Pane', requestId: PANE, key: ['up', 'down'] }, ($, e, next) =>
+    next({ ...e, action: e.key === 'up' ? 'abovePrompt:previous' : 'abovePrompt:next' }),
+  )
+
+  // No element is the close mark, which follows the last card: enter there would close the board.
+  on('ui.focus', { requestId: PANE }, ($, e, next) =>
+    e.element === undefined ? { deny: 'the board stops at its last card' } : next(e),
+  )
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) =>
     drawBoard($.ui.resolve(e), {
@@ -45,21 +67,40 @@ export const register: Register = on => {
       githubAt: await read($, githubAt),
       failures: await read($, failures),
       isNarrow: e.props.placement === 'inline' || e.props.placement === 'widget',
+      hasKeyboard: e.props.isFocused,
       go: pane => goTo($, pane),
     }),
   )
 }
 
+const notOpened = (problem: string) => `현황판 패널을 못 열었어요: ${problem}`
+
 /** Returns why the board is not on the screen, or nothing when it is. */
-async function openBoard($: EngineInterface): Promise<string> {
+async function openBoard($: EngineInterface, wish: { focus?: true } = {}): Promise<string> {
   try {
     // As wide as the layout allows: a card has long lines.
-    const opened = await $.ui.open({ id: PANE, title: 'COS 현황판', columns: 999 })
+    const opened = await $.ui.open({ id: PANE, title: 'COS 현황판', columns: 999, ...wish })
 
     return opened.isPlaced ? '' : opened.reason
   } catch (error) {
     return (error as Error).message
   }
+}
+
+/** Opens the board with the keyboard on it. Claude Code refuses the keyboard while the prompt holds text. */
+async function enterBoard($: EngineInterface): Promise<void> {
+  const problem = await openBoard($, { focus: true })
+  if (problem !== '') return $.ui.toast(notOpened(problem))
+  const panes = await $.ui.panes()
+  if (panes.some(pane => pane.id === PANE && pane.isFocused)) return
+  $.ui.toast('입력창이 비어 있어야 ctrl+p로 들어가요. 쓰던 글을 두려면 ctrl+x, tab을 누르세요.')
+}
+
+/** Gives the keyboard back to the prompt. Only a pane that opens anew can be without it, so the board does. */
+async function leaveBoard($: EngineInterface): Promise<void> {
+  await $.ui.close({ id: PANE })
+  const problem = await openBoard($)
+  if (problem !== '') $.ui.toast(notOpened(problem))
 }
 
 async function goTo($: EngineInterface, pane: string): Promise<void> {

@@ -15,6 +15,7 @@ export type View = {
   githubAt: number
   failures: Failures
   isNarrow: boolean
+  hasKeyboard: boolean
   /** Goes to a session. */
   go: (pane: string) => Promise<void>
 }
@@ -57,12 +58,13 @@ export function drawBoard(ui: UI, view: View) {
 function drawHead(ui: UI, view: View, sections: ReturnType<typeof sectionsOf>) {
   const { Box, Text } = ui
   const count = view.board.workers.filter(isOpen).length
+  const keys = view.hasKeyboard ? '↑↓ enter 또는 숫자 키 · ctrl+p로 나가기' : 'ctrl+p로 들어가기'
 
   return (
     <Box flexDirection="column">
       <Text wrap="truncate-end">
         <Text color={FG} bold>{'COS 현황판'}</Text>
-        {count > 0 && <Text color={SOFT}>{`   세션 ${count} · 숫자 키로 이동`}</Text>}
+        {count > 0 && <Text color={SOFT}>{`   세션 ${count} · ${keys}`}</Text>}
       </Text>
       {statusOf(ui, view)}
       {count > 0 && (
@@ -116,7 +118,7 @@ function drawRow({ Button, Text }: UI, worker: Worker, view: View) {
   const title = titleOf(worker)
 
   return (
-    <Button key={worker.pane} label={title} plain {...hotkeyOf(worker)} onPress={() => view.go(worker.pane)}>
+    <Button key={worker.pane} label={title} plain autoFocus {...hotkeyOf(worker)} onPress={() => view.go(worker.pane)}>
       <Text wrap="truncate-end">
         <Text color={turn.color} bold>{`${numberOf(worker)}${turn.label}`}</Text>
         <Text color={FG}>{`  ${title}`}</Text>
@@ -137,7 +139,7 @@ function drawCard(ui: UI, worker: Worker, card: Card, view: View) {
 
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Button key={worker.pane} label={card.title} plain {...hotkeyOf(worker)} onPress={() => view.go(worker.pane)}>
+      <Button key={worker.pane} label={card.title} plain autoFocus {...hotkeyOf(worker)} onPress={() => view.go(worker.pane)}>
         <Box flexDirection="column">
           <Text wrap="truncate-end">
             <Text color={turn.color} bold>{`▌  ${numberOf(worker)}${turn.label}`}</Text>

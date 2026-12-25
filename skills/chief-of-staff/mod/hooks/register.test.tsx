@@ -251,6 +251,44 @@ describe('board', () => {
     await ui.unmount()
   })
 
+  test('the keyboard starts on the first card', async ($, on) => {
+    const world = worldOf(on, { list: [ASK, WORK] })
+    await world.start($)
+    for (const pane of [PANE, NARROW]) {
+      const ui = await $.ui.mount(pane)
+      // The engine starts on the first button that asks for it.
+      const starts = (await ui.findAll({ type: 'Button' })).filter(button => button.props.autoFocus)
+      expect(starts[0]?.props.label).toBe(WORK.title)
+      await ui.unmount()
+    }
+  })
+
+  test('the keyboard stops at the last card and never goes on to the close mark', async ($, on) => {
+    const moves: (string | undefined)[] = []
+    on('ui.focus', (_, e) => {
+      moves.push(e.element)
+
+      return {}
+    })
+    // The engine names no element for its own close mark, which the kit's types do not know.
+    const move = (element?: string) =>
+      $.ui.focus({ component: 'Pane', requestId: 'cos', element, origin: { kind: 'person' } } as never)
+    expect(await move(WORK.pane)).toEqual({})
+    expect((await move()).deny).toBeDefined()
+    expect(moves).toEqual([WORK.pane])
+  })
+
+  test('the header names the keys that work now', async ($, on) => {
+    const world = worldOf(on, { list: [WORK] })
+    await world.start($)
+    const inside = await $.ui.mount(PANE)
+    expect(await textOf(inside)).toMatch('세션 1 · ↑↓ enter 또는 숫자 키 · ctrl+p로 나가기')
+    await inside.unmount()
+    const outside = await $.ui.mount({ ...PANE, props: { ...PANE.props, isFocused: false } })
+    expect(await textOf(outside)).toMatch('세션 1 · ctrl+p로 들어가기')
+    await outside.unmount()
+  })
+
   test('the header says when GitHub could not be asked for a while', async ($, on) => {
     const world = worldOf(on, { list: [WORK] })
     await world.start($)
