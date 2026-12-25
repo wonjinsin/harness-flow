@@ -106,6 +106,16 @@ func TestSession_News(t *testing.T) {
 		s.Look(domain.Pulls{pull()}, now)
 		checkNews(t, s, now, "ready=ready sha1")
 	})
+	t.Run("checks that could not be read for a while are no news", func(t *testing.T) {
+		for _, known := range []domain.Checks{domain.ChecksFailed, domain.ChecksOK} {
+			s := ownerOf(domain.Work, pull(checks(known)))
+			s.MarkTold([]string{"ci sha1", "ready sha1"}, now)
+			s.Look(domain.Pulls{pull(checks(domain.ChecksUnknown))}, now)
+			checkNews(t, s, now, "")
+			s.Look(domain.Pulls{pull(checks(known))}, now)
+			checkNews(t, s, now, "")
+		}
+	})
 	t.Run("a comment is held while its reviewer may write more", func(t *testing.T) {
 		s := ownerOf(domain.Work, pull(commented(post("c1", "bob", "why?", now))))
 		checkNews(t, s, now.Add(5*time.Minute-1), "")

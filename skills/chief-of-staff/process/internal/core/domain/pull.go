@@ -184,11 +184,9 @@ func (p *Pull) isApproved() bool {
 }
 
 // IsReady reports whether the user can merge it. What is not known yet keeps it from being ready.
-func (p *Pull) IsReady(now time.Time) bool { return p.Conflict == No && p.isReadyBarConflict(now) }
-
-func (p *Pull) isReadyBarConflict(now time.Time) bool {
+func (p *Pull) IsReady(now time.Time) bool {
 	hasPassed := p.Checks == ChecksOK || p.Checks == ChecksNone && now.Sub(p.HeadSeenAt) >= checksAppear
-	return p.State == Open && !p.IsDraft && hasPassed && len(p.OpenPosts) == 0 && p.isApproved()
+	return p.State == Open && !p.IsDraft && p.Conflict == No && hasPassed && len(p.OpenPosts) == 0 && p.isApproved()
 }
 
 // isHeld reports whether the reviewer may still be writing.
@@ -225,8 +223,6 @@ type Need struct {
 
 type Needs []*Need
 
-func (p *Pull) readyID() string { return "ready " + p.Head }
-
 func (p *Pull) needs(now time.Time) Needs {
 	var needs Needs
 	if p.State == Open || p.State == Merged {
@@ -244,9 +240,24 @@ func (p *Pull) needs(now time.Time) Needs {
 		needs = append(needs, &Need{ID: "conflict " + p.URL, Kind: NeedsRebase})
 	}
 	if p.IsReady(now) {
-		needs = append(needs, &Need{ID: p.readyID(), Kind: NeedsMerge})
+		needs = append(needs, &Need{ID: "ready " + p.Head, Kind: NeedsMerge})
 	}
 	return needs
+}
+
+// possibleNeeds adds the needs that are there or not, depending on what GitHub does not tell now.
+func (p *Pull) possibleNeeds(now time.Time) Needs {
+	guess := *p
+	if p.Conflict == Unknown {
+		guess.Conflict = No
+	}
+	if p.Checks != ChecksUnknown {
+		return guess.needs(now)
+	}
+	guess.Checks = ChecksFailed
+	needs := guess.needs(now)
+	guess.Checks = ChecksOK
+	return append(needs, guess.needs(now)...)
 }
 
 type Pulls []*Pull

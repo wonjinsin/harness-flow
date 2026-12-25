@@ -36,18 +36,15 @@ func (s *Session) Look(found Pulls, now time.Time) {
 	if hasMerged && kinds[s.Kind].mergeAnswers {
 		s.Phase = Working
 	}
-	// What was told and is gone is news when it comes back, but a merge is not gone while GitHub works out the conflict
-	// again. The first look at a pull request tells what an asked session knew when it took that one.
+	// What was told and is gone is news when it comes back. The first look at a pull request tells what an asked session
+	// knew when it took that one.
 	if s.Told != nil || isRead && kinds[s.Kind].ownsPulls {
 		told := map[string]bool{}
-		for _, need := range s.needs(now) {
-			if s.Told[need.ID] || known[need.ID] {
-				told[need.ID] = true
-			}
-		}
 		for _, p := range s.Pulls {
-			if id := p.readyID(); s.Told[id] && p.Conflict == Unknown && p.isReadyBarConflict(now) {
-				told[id] = true
+			for _, need := range p.possibleNeeds(now) {
+				if s.Told[need.ID] || known[need.ID] {
+					told[need.ID] = true
+				}
 			}
 		}
 		s.Told = told
