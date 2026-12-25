@@ -31,6 +31,8 @@ const (
 	ChecksRunning Checks = "running"
 	ChecksFailed  Checks = "failed"
 	ChecksNone    Checks = "none"
+	// ChecksUnknown means that GitHub did not let cos read them.
+	ChecksUnknown Checks = "unknown"
 )
 
 // Answer is yes, no, or not known.
@@ -182,9 +184,11 @@ func (p *Pull) isApproved() bool {
 }
 
 // IsReady reports whether the user can merge it. What is not known yet keeps it from being ready.
-func (p *Pull) IsReady(now time.Time) bool {
+func (p *Pull) IsReady(now time.Time) bool { return p.Conflict == No && p.isReadyBarConflict(now) }
+
+func (p *Pull) isReadyBarConflict(now time.Time) bool {
 	hasPassed := p.Checks == ChecksOK || p.Checks == ChecksNone && now.Sub(p.HeadSeenAt) >= checksAppear
-	return p.State == Open && !p.IsDraft && hasPassed && p.Conflict == No && len(p.OpenPosts) == 0 && p.isApproved()
+	return p.State == Open && !p.IsDraft && hasPassed && len(p.OpenPosts) == 0 && p.isApproved()
 }
 
 // isHeld reports whether the reviewer may still be writing.
@@ -197,10 +201,9 @@ func (p *Pull) after(before *Pull, now time.Time) *Pull {
 	if before.Head == p.Head && !before.HeadSeenAt.IsZero() {
 		next.HeadSeenAt = before.HeadSeenAt
 	}
-	// GitHub works out the conflict again after every push here or to the base. Until then a conflict stays one, and
-	// none stays none only for the same commit.
-	if p.Conflict == Unknown && (before.Conflict == Yes || before.Head == p.Head) {
-		next.Conflict = before.Conflict
+	// GitHub works out the conflict again after every push here or to the base. Until then a conflict stays one.
+	if p.Conflict == Unknown && before.Conflict == Yes {
+		next.Conflict = Yes
 	}
 	return &next
 }
@@ -222,6 +225,8 @@ type Need struct {
 
 type Needs []*Need
 
+func (p *Pull) readyID() string { return "ready " + p.Head }
+
 func (p *Pull) needs(now time.Time) Needs {
 	var needs Needs
 	if p.State == Open || p.State == Merged {
@@ -239,7 +244,7 @@ func (p *Pull) needs(now time.Time) Needs {
 		needs = append(needs, &Need{ID: "conflict " + p.URL, Kind: NeedsRebase})
 	}
 	if p.IsReady(now) {
-		needs = append(needs, &Need{ID: "ready " + p.Head, Kind: NeedsMerge})
+		needs = append(needs, &Need{ID: p.readyID(), Kind: NeedsMerge})
 	}
 	return needs
 }

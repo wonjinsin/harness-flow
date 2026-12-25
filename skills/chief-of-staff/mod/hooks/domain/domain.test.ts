@@ -39,6 +39,7 @@ describe('card', () => {
     expect(words(marksOf(pullOf()))).toEqual(['열림', 'CI 실패', 'alice 승인 ✓', 'conflict 없음', 'alice 코멘트 1'])
     const quiet = pullOf({ draft: true, ci: 'none', approved: [], needsApproval: false, conflict: null, comments: {} })
     expect(words(marksOf(quiet))).toEqual(['draft', 'CI 없음', '승인 필요 없음', 'conflict 확인 중', '코멘트 없음'])
+    expect(words(marksOf({ ...quiet, ci: 'unknown' }))[1]).toBe('CI 못 읽음')
     expect(words(marksOf(pullOf({ approved: [], enough: false })))[2]).toBe('승인 0, 더 필요')
     expect(words(marksOf(pullOf({ enough: false })))[2]).toBe('alice 승인, 더 필요')
     expect(['MERGED', 'CLOSED', 'UNKNOWN'].map(state => words(marksOf(pullOf({ state }))))).toEqual([

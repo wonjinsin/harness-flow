@@ -82,6 +82,7 @@ func TestPull_IsReady(t *testing.T) {
 		{"a draft is not ready", pull(draft), false},
 		{"checks that run are waited for", pull(checks(domain.ChecksRunning)), false},
 		{"checks that failed keep it from the merge", pull(checks(domain.ChecksFailed)), false},
+		{"checks that could not be read keep it from the merge", pull(checks(domain.ChecksUnknown)), false},
 		{"a conflict keeps it from the merge", pull(conflict(domain.Yes)), false},
 		{"a conflict that github has not worked out yet is not none", pull(conflict(domain.Unknown)), false},
 		{"an open comment keeps it from the merge", pull(commented(post("c", "bob", "why?", now))), false},

@@ -102,6 +102,24 @@ func TestLook(t *testing.T) {
 			t.Errorf("pulls = %v, error = %v", pulls, err)
 		}
 	})
+	t.Run("checks that github refuses to tell are not known", func(t *testing.T) {
+		fakeGH(t, `{"data": {"viewer": {"login": "me"}, "p0": {"state": "OPEN",
+				"commits": {"nodes": [{"commit": {"statusCheckRollup": null}}]}}, "p1": {"state": "OPEN"}},
+			"errors": [{"path": ["p0", "commits", "nodes", 0, "commit", "statusCheckRollup"], "message": "no"}]}`, "1")
+		pulls, err := github.NewPullProvider().Look(t.Context(), []string{one, two})
+		if err != nil || len(pulls) != 2 || pulls[0].Checks != domain.ChecksUnknown || pulls[1].Checks != domain.ChecksNone {
+			t.Errorf("pulls = %+v, error = %v", pulls, err)
+		}
+	})
+	t.Run("a pull request that github tells only a part of is not read", func(t *testing.T) {
+		fakeGH(t, `{"data": {"viewer": {"login": "me"},
+				"p0": {"state": "OPEN", "reviewThreads": null}, "p1": {"state": "OPEN"}},
+			"errors": [{"path": ["p0", "reviewThreads"], "message": "Something went wrong"}]}`, "1")
+		pulls, err := github.NewPullProvider().Look(t.Context(), []string{one, two})
+		if err != nil || len(pulls) != 1 || pulls[0].URL != two {
+			t.Errorf("pulls = %+v, error = %v", pulls, err)
+		}
+	})
 	t.Run("a link to something else is no pull request", func(t *testing.T) {
 		fakeGH(t, `{"data": {"viewer": {"login": "me"}, "p0": {}}}`, "0")
 		if pulls, err := github.NewPullProvider().Look(t.Context(), []string{one}); err != nil || len(pulls) != 0 {

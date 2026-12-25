@@ -36,6 +36,7 @@ const CHECKS: Record<string, Mark> = {
   running: mark('CI 도는 중', YELLOW),
   failed: mark('CI 실패', RED),
   none: mark('CI 없음', SOFT),
+  unknown: mark('CI 못 읽음', SOFT),
 }
 
 /** How long ago it was, in the largest unit. `since` is in seconds and `now` in milliseconds. */

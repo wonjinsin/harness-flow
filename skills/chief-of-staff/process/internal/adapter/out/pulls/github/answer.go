@@ -55,6 +55,25 @@ func (ps posts) toDomain() domain.Posts {
 	return found
 }
 
+// failure is a field that GitHub could not tell, which is null in the answer. Its path starts with the pull request.
+type failure struct {
+	Path []any `json:"path"`
+}
+
+type failures []*failure
+
+// partsOf returns the fields of the pull request that are missing or that miss something inside.
+func (fs failures) partsOf(name string) []string {
+	var parts []string
+	for _, f := range fs {
+		if len(f.Path) > 1 && f.Path[0] == name {
+			part, _ := f.Path[1].(string)
+			parts = append(parts, part)
+		}
+	}
+	return parts
+}
+
 type pull struct {
 	State          string    `json:"state"`
 	MergedAt       time.Time `json:"mergedAt"`

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,7 +47,8 @@ func (p *PullProvider) Look(ctx context.Context, urls []string) (domain.Pulls, e
 	}
 	// gh fails when one of the links cannot be read, and still prints the others.
 	var answer struct {
-		Data map[string]json.RawMessage `json:"data"`
+		Data   map[string]json.RawMessage `json:"data"`
+		Errors failures                   `json:"errors"`
 	}
 	var viewer account
 	if json.Unmarshal([]byte(result.Stdout), &answer) != nil || json.Unmarshal(answer.Data["viewer"], &viewer) != nil ||
@@ -59,8 +61,17 @@ func (p *PullProvider) Look(ctx context.Context, urls []string) (domain.Pulls, e
 	pulls := domain.Pulls{}
 	for i, url := range urls {
 		var found pull
-		if err := json.Unmarshal(answer.Data[fmt.Sprintf("p%d", i)], &found); err == nil && found.State != "" {
-			pulls = append(pulls, domain.NewPull(found.toFacts(url), viewer.Login))
+		name := fmt.Sprintf("p%d", i)
+		if json.Unmarshal(answer.Data[name], &found) != nil || found.State == "" {
+			continue
+		}
+		facts, missing := found.toFacts(url), answer.Errors.partsOf(name)
+		if slices.Contains(missing, "commits") {
+			facts.Checks = domain.ChecksUnknown
+		}
+		// What is missing anywhere else would look like nothing there, as no open comments.
+		if !slices.ContainsFunc(missing, func(part string) bool { return part != "commits" }) {
+			pulls = append(pulls, domain.NewPull(facts, viewer.Login))
 		}
 	}
 	return pulls, nil

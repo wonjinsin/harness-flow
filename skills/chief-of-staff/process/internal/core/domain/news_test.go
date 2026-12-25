@@ -93,8 +93,18 @@ func TestSession_News(t *testing.T) {
 		s := ownerOf(domain.Work, pull())
 		tellAll(s, now)
 		s.Look(domain.Pulls{pull(conflict(domain.Unknown))}, now)
+		if s.Pulls[0].IsReady(now) {
+			t.Error("it is ready although nobody knows about the conflict")
+		}
 		s.Look(domain.Pulls{pull()}, now)
 		checkNews(t, s, now, "")
+	})
+	t.Run("checks that pass while github works out the conflict make no merge that can be done", func(t *testing.T) {
+		s := ownerOf(domain.Work, pull(checks(domain.ChecksRunning)))
+		s.Look(domain.Pulls{pull(conflict(domain.Unknown))}, now)
+		checkNews(t, s, now, "")
+		s.Look(domain.Pulls{pull()}, now)
+		checkNews(t, s, now, "ready=ready sha1")
 	})
 	t.Run("a comment is held while its reviewer may write more", func(t *testing.T) {
 		s := ownerOf(domain.Work, pull(commented(post("c1", "bob", "why?", now))))
