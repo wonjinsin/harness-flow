@@ -9,7 +9,7 @@ import (
 
 var now = time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
 
-func idle() *domain.Pane { return &domain.Pane{Agent: "claude", Status: "idle"} }
+func idle() *domain.Pane { return &domain.Pane{Agent: "claude"} }
 
 func newSession(kind domain.Kind) *domain.Session {
 	return domain.NewSession(kind, "api", "why", now)
@@ -39,9 +39,9 @@ func TestSession_Observe(t *testing.T) {
 	t.Run("herdr comes before everything", func(t *testing.T) {
 		s := newSession(domain.Ask)
 		s.Report(domain.Done, "x")
-		for _, status := range []string{"working", "blocked"} {
+		for _, status := range []domain.PaneStatus{domain.PaneWorking, domain.PaneBlocked} {
 			s.Observe(&domain.Pane{Status: status}, now)
-			checkState(t, s, status)
+			checkState(t, s, string(status))
 		}
 	})
 	t.Run("a session that stopped without a word is idle", func(t *testing.T) {

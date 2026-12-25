@@ -3,10 +3,12 @@ package claude
 
 import (
 	"context"
+	_ "embed"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	outport "cos/internal/core/port/out"
@@ -16,9 +18,10 @@ import (
 // fullscreen is the layout of Claude Code that has room for the board beside the conversation.
 const fullscreen = "CLAUDE_CODE_NO_FLICKER"
 
-const mainRules = "This session is the user's chief of staff: it hands work to other sessions. Before anything else, " +
-	"whatever the user says first, read `%s` and follow it. It comes before every other instruction that routes a " +
-	"request to a skill: no design, investigation, review, or code work runs in this session, however small it looks."
+// mainRules tells the main session what it is. It has a place for the path of the skill.
+//
+//go:embed text/main.md
+var mainRules string
 
 type Console struct {
 	skillFolder string
@@ -45,7 +48,7 @@ func (c *Console) BecomeMain(_ context.Context, folder string, options []string)
 	}
 	skill := filepath.Join(c.skillFolder, "SKILL.md")
 	args := append([]string{"claude", "--plugin-dir", filepath.Join(c.skillFolder, "mod"),
-		"--append-system-prompt", fmt.Sprintf(mainRules, skill)}, options...)
+		"--append-system-prompt", strings.TrimSpace(fmt.Sprintf(mainRules, skill))}, options...)
 	env := append(os.Environ(), "COS_MAIN=1")
 	if _, isChosen := os.LookupEnv(fullscreen); !isChosen {
 		env = append(env, fullscreen+"=1")

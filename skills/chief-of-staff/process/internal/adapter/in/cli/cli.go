@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"cos/internal/core/domain"
 	inport "cos/internal/core/port/in"
+	"cos/internal/pkg/oneline"
 )
 
 const (
@@ -78,7 +78,7 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 				return exitDone
 			}
 			if !errors.Is(err, errUsage) {
-				c.complain("cos: %s", domain.OneLine(err.Error()))
+				c.complain("cos: %s", oneline.Of(err.Error()))
 				return exitFailed
 			}
 		}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"cos/internal/pkg/apperror"
+	"cos/internal/pkg/oneline"
 )
 
 // endLimit is how long a program that is given up may take to end, and a child of it to let go of its output.
@@ -72,7 +73,7 @@ func Run(ctx context.Context, call Call) (Result, error) {
 func Failure(call Call, result Result) error {
 	name := filepath.Base(call.Args[0])
 	for line := range strings.Lines(result.Stderr) {
-		if why := strings.Join(strings.Fields(line), " "); why != "" {
+		if why := oneline.Of(line); why != "" {
 			return apperror.Fail("program_failed", "%s: %s", name, why)
 		}
 	}

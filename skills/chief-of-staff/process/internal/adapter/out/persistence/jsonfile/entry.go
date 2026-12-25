@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
-	"time"
 
 	"cos/internal/core/domain"
+	"cos/internal/pkg/epoch"
 )
 
 // file is the stored form of the ledger. An array keeps the order in which the sessions were opened.
@@ -54,14 +54,14 @@ func encode(ledger *domain.Ledger) ([]byte, error) {
 			Phase:       s.Phase,
 			Stage:       s.Stage,
 			Session:     s.SessionID,
-			Closed:      seconds(s.ClosedAt),
+			Closed:      epoch.Seconds(s.ClosedAt),
 			Pulls:       newPulls(s.Pulls),
 			Told:        idsOf(s.Told),
-			ToldAt:      seconds(s.ToldAt),
+			ToldAt:      epoch.Seconds(s.ToldAt),
 			Uncommitted: s.Uncommitted,
 			State:       s.State,
 			Why:         s.Why,
-			Since:       seconds(s.Since),
+			Since:       epoch.Seconds(s.Since),
 		})
 	}
 	var text bytes.Buffer
@@ -89,14 +89,14 @@ func decode(text []byte) (*domain.Ledger, error) {
 			Phase:       e.Phase,
 			Stage:       e.Stage,
 			SessionID:   e.Session,
-			ClosedAt:    moment(e.Closed),
+			ClosedAt:    epoch.Time(e.Closed),
 			Pulls:       e.Pulls.toDomain(),
 			Told:        setOf(e.Told),
-			ToldAt:      moment(e.ToldAt),
+			ToldAt:      epoch.Time(e.ToldAt),
 			Uncommitted: e.Uncommitted,
 			State:       e.State,
 			Why:         e.Why,
-			Since:       moment(e.Since),
+			Since:       epoch.Time(e.Since),
 		})
 	}
 	return ledger, nil
@@ -118,18 +118,4 @@ func setOf(ids []string) map[string]bool {
 		told[id] = true
 	}
 	return told
-}
-
-func seconds(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
-	}
-	return t.Unix()
-}
-
-func moment(seconds int64) time.Time {
-	if seconds == 0 {
-		return time.Time{}
-	}
-	return time.Unix(seconds, 0)
 }

@@ -13,13 +13,21 @@ const (
 	labelPrefix = "cos "
 )
 
+// PaneStatus is what Claude does in a pane. It is empty when Claude does nothing there.
+type PaneStatus string
+
+const (
+	PaneWorking PaneStatus = "working"
+	PaneBlocked PaneStatus = "blocked"
+)
+
 // Pane is one terminal pane. Agent is empty until Claude runs in it.
 type Pane struct {
 	ID          string
 	TabID       string
 	WorkspaceID string
 	Agent       string
-	Status      string
+	Status      PaneStatus
 	SessionID   string
 	Emoji       string
 	Rect        Rect

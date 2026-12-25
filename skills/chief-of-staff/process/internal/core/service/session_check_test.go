@@ -23,7 +23,7 @@ func openWork(w *world, change func(*domain.Session)) *domain.Session {
 		}
 	})
 	w.openPane("w1:p5")
-	w.agents["w1:p5"] = &domain.Pane{Agent: "claude", Status: "idle", SessionID: "id-5"}
+	w.agents["w1:p5"] = &domain.Pane{Agent: "claude", SessionID: "id-5"}
 	w.checkouts[fixFolder] = "fix/login"
 	return s
 }

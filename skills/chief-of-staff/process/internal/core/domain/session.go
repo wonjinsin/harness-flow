@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"slices"
 	"time"
+
+	"cos/internal/pkg/oneline"
 )
 
 const (
@@ -69,6 +71,7 @@ const (
 	stateReady     = "ready"
 	stateReview    = "review"
 	stateExited    = "exited"
+	stateBlocked   = "blocked"
 	whyUncommitted = "uncommitted"
 	whyMerged      = "merged"
 	whyClosed      = "closed"
@@ -120,7 +123,7 @@ type Session struct {
 
 // NewSession makes a session that has not been given a pane yet.
 func NewSession(kind Kind, repo, title string, now time.Time) *Session {
-	return &Session{Kind: kind, Repo: repo, Title: OneLine(title), Phase: Working, Since: now}
+	return &Session{Kind: kind, Repo: repo, Title: oneline.Of(title), Phase: Working, Since: now}
 }
 
 func (s *Session) TakesSeat() bool { return kinds[s.Kind].takesSeat }
@@ -143,7 +146,7 @@ func (s *Session) Report(phase Phase, note string) {
 	if phase.isStage() {
 		s.Stage, s.Phase = phase, Working
 	}
-	s.Note = OneLine(note)
+	s.Note = oneline.Of(note)
 }
 
 // Close keeps what it takes to resume the session. A nil pane is gone already, and so is what it could tell.
@@ -176,10 +179,12 @@ func (s *Session) enter(state, why string, now time.Time) {
 	}
 }
 
-func (s *Session) judge(status string, now time.Time) (state, why string) {
+func (s *Session) judge(status PaneStatus, now time.Time) (state, why string) {
 	switch {
-	case status == "working" || status == "blocked":
-		return status, ""
+	case status == PaneWorking:
+		return string(Working), ""
+	case status == PaneBlocked:
+		return stateBlocked, ""
 	case now.Sub(s.ToldAt) < aboutToWork || len(s.News(now)) > 0:
 		return string(Working), ""
 	case kinds[s.Kind].ownsPulls && s.Stage == InPull:

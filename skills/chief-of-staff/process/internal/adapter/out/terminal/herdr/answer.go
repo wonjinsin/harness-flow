@@ -30,13 +30,16 @@ type pane struct {
 	} `json:"tokens"`
 }
 
+// statuses holds the words of herdr that say more than that Claude does nothing.
+var statuses = map[string]domain.PaneStatus{"working": domain.PaneWorking, "blocked": domain.PaneBlocked}
+
 func (p *pane) toDomain() *domain.Pane {
 	return &domain.Pane{
 		ID:          p.ID,
 		TabID:       p.TabID,
 		WorkspaceID: p.WorkspaceID,
 		Agent:       p.Agent,
-		Status:      p.Status,
+		Status:      statuses[p.Status],
 		SessionID:   p.AgentSession.Value,
 		Emoji:       domain.EmojiOf(p.Tokens.SessionLabel),
 	}

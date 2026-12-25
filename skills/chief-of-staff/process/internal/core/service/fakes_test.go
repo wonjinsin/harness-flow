@@ -211,7 +211,7 @@ func (w *world) Screen(context.Context) (*domain.Screen, error) {
 		shown.WorkspaceID, shown.Area = "w1", area
 		screen.Tabs = append(screen.Tabs, &shown)
 		for _, id := range slices.Sorted(maps.Keys(tab.rects)) {
-			pane := domain.Pane{Status: "unknown"}
+			pane := domain.Pane{}
 			if agent := w.agents[id]; agent != nil {
 				pane = *agent
 			}
@@ -277,7 +277,7 @@ func (w *world) Start(_ context.Context, launch domain.Launch) error {
 	}
 	w.started[launch.PaneID] = launch
 	id := cmp.Or(launch.SessionID, "id-"+launch.PaneID)
-	w.agents[launch.PaneID] = &domain.Pane{Agent: "claude", Status: "idle", SessionID: id}
+	w.agents[launch.PaneID] = &domain.Pane{Agent: "claude", SessionID: id}
 	return nil
 }
 

@@ -1,6 +1,9 @@
 package jsonfile
 
-import "cos/internal/core/domain"
+import (
+	"cos/internal/core/domain"
+	"cos/internal/pkg/epoch"
+)
 
 type pull struct {
 	URL           string           `json:"url"`
@@ -36,9 +39,9 @@ func newPulls(known domain.Pulls) pulls {
 			Comments:      p.Comments,
 			OpenPosts:     p.OpenPosts,
 			HasLate:       p.HasLateComment,
-			AskedAt:       seconds(p.AskedAt),
+			AskedAt:       epoch.Seconds(p.AskedAt),
 			Head:          p.Head,
-			HeadSeenAt:    seconds(p.HeadSeenAt),
+			HeadSeenAt:    epoch.Seconds(p.HeadSeenAt),
 		})
 	}
 	return stored
@@ -59,9 +62,9 @@ func (ps pulls) toDomain() domain.Pulls {
 			Comments:           p.Comments,
 			OpenPosts:          p.OpenPosts,
 			HasLateComment:     p.HasLate,
-			AskedAt:            moment(p.AskedAt),
+			AskedAt:            epoch.Time(p.AskedAt),
 			Head:               p.Head,
-			HeadSeenAt:         moment(p.HeadSeenAt),
+			HeadSeenAt:         epoch.Time(p.HeadSeenAt),
 		})
 	}
 	return known

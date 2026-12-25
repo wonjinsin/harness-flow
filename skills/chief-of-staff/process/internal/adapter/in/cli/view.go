@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"cos/internal/core/domain"
+	"cos/internal/pkg/epoch"
 )
 
 // rowView is a session as `cos list --json` prints it. The board checks this shape and shows an error when it
@@ -37,7 +38,7 @@ func newRowViews(rows domain.Rows, now time.Time) rowViews {
 			Emoji:       row.Emoji,
 			State:       row.State,
 			Why:         row.Why,
-			Since:       seconds(row.Session.Since),
+			Since:       epoch.Seconds(row.Session.Since),
 			Kind:        string(row.Session.Kind),
 			Repo:        row.Session.Repo,
 			Title:       row.Session.Title,
@@ -136,11 +137,4 @@ func newCheckView(news, late domain.NewsList) checkView {
 		view.Late = append(view.Late, &lateView{Pane: n.PaneID, URL: n.URL})
 	}
 	return view
-}
-
-func seconds(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
-	}
-	return t.Unix()
 }
