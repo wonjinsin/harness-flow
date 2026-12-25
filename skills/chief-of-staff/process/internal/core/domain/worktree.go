@@ -35,8 +35,8 @@ func NewWork(repo, title string, tree Worktree, now time.Time) *Session {
 func (s *Session) HasWorktree() bool { return s.Branch != "" }
 
 // Worktree returns the checkout to make again when it is gone.
-func (s *Session) Worktree(repoFolder string) Worktree {
-	return Worktree{RepoFolder: repoFolder, Folder: s.Folder, Branch: s.Branch}
+func (s *Session) Worktree() Worktree {
+	return Worktree{RepoFolder: path.Dir(path.Dir(s.Folder)), Folder: s.Folder, Branch: s.Branch}
 }
 
 // WorktreeOf returns the newest session that has the worktree in the folder; nil means that none has.

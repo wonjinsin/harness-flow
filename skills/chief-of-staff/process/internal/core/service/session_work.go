@@ -49,7 +49,7 @@ func (s *SessionService) prepareWorktree(ctx context.Context, cmd command.WorkCo
 		return tree, false, err
 	}
 	if closed != nil {
-		tree = closed.Worktree(repoFolder)
+		tree = closed.Worktree()
 	}
 	isMade, err := s.useWorktree(ctx, ledger, tree)
 	return tree, isMade, err
@@ -80,10 +80,6 @@ func (s *SessionService) restoreWorktree(ctx context.Context, ledger *domain.Led
 	if !session.HasWorktree() {
 		return nil
 	}
-	repoFolder, err := s.checkouts.Find(ctx, session.Repo)
-	if err != nil {
-		return err
-	}
-	_, err = s.useWorktree(ctx, ledger, session.Worktree(repoFolder))
+	_, err := s.useWorktree(ctx, ledger, session.Worktree())
 	return err
 }

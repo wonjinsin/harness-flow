@@ -59,6 +59,16 @@ func TestLedger_WorkOn(t *testing.T) {
 			t.Errorf("after three days WorkOn() = %+v, %v", s, err)
 		}
 	})
+	t.Run("a conversation that Claude may have dropped does not go on", func(t *testing.T) {
+		l := &domain.Ledger{}
+		l.Add("w1:p3", workOn("fix", "abc"))
+		if s, err := l.WorkOn("api", "fix", open, now.Add(27*24*time.Hour)); err != nil || s == nil {
+			t.Errorf("WorkOn() = %+v, %v", s, err)
+		}
+		if s, err := l.WorkOn("api", "fix", open, now.Add(28*24*time.Hour)); err != nil || s != nil {
+			t.Errorf("after four weeks WorkOn() = %+v, %v", s, err)
+		}
+	})
 }
 
 func TestLedger_StaleWork(t *testing.T) {

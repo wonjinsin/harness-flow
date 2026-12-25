@@ -169,6 +169,17 @@ func TestSessionService_Reopen_work(t *testing.T) {
 			t.Errorf("Reopen() = %s, %v; started %+v, made %v", id, err, w.started[id], w.made)
 		}
 	})
+	t.Run("reopen finds the worktree wherever the repositories are now", func(t *testing.T) {
+		for _, branch := range []string{"fix/login", ""} {
+			w := newWorld(t)
+			closedWork(w, time.Hour)
+			w.checkouts[fixFolder] = branch
+			w.refuses["find"] = apperror.Fail("no_repository", "api is no repository")
+			if id, err := reopen(w, "w9:p9"); err != nil || w.started[id].Folder != fixFolder {
+				t.Errorf("Reopen() = %s, %v", id, err)
+			}
+		}
+	})
 	t.Run("reopen leaves a worktree alone that another branch has now", func(t *testing.T) {
 		w := newWorld(t)
 		closedWork(w, time.Hour)

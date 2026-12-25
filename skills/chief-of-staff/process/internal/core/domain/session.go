@@ -11,6 +11,8 @@ import (
 const (
 	keptFor   = 3 * 24 * time.Hour
 	seatLimit = 13
+	// recalledFor is how long Claude surely keeps a conversation in which nothing happens. It drops one after 30 days.
+	recalledFor = 28 * 24 * time.Hour
 )
 
 type Kind string
@@ -134,7 +136,10 @@ func (s *Session) Choose(choice Choice) Choice {
 	return Choice{Model: cmp.Or(choice.Model, usual.Model), Effort: cmp.Or(choice.Effort, usual.Effort)}
 }
 
-func (s *Session) canResume(now time.Time) bool { return s.SessionID != "" && s.isRecent(now) }
+// canResume counts from the last change of the state too: a pane can be found gone long after it was.
+func (s *Session) canResume(now time.Time) bool {
+	return s.SessionID != "" && s.isRecent(now) && now.Sub(s.Since) < recalledFor
+}
 
 func (s *Session) isRecent(now time.Time) bool {
 	return s.ClosedAt.IsZero() || now.Sub(s.ClosedAt) < keptFor
