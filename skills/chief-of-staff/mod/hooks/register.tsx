@@ -55,7 +55,7 @@ export const register: Register = on => {
     next({ ...e, action: e.key === 'up' ? 'abovePrompt:previous' : 'abovePrompt:next' }),
   )
 
-  // No element is the close mark, which follows the last card: enter there would close the board.
+  // No element is a stop of the engine after the last card: on the close mark, enter would close the board.
   on('ui.focus', { requestId: PANE }, ($, e, next) =>
     e.element === undefined ? { deny: 'the board stops at its last card' } : next(e),
   )
@@ -92,7 +92,7 @@ async function enterBoard($: EngineInterface): Promise<void> {
   const problem = await openBoard($, { focus: true })
   if (problem !== '') return $.ui.toast(notOpened(problem))
   const panes = await $.ui.panes()
-  if (panes.some(pane => pane.id === PANE && pane.isFocused)) return
+  if (panes.some(pane => pane.isFocused)) return
   $.ui.toast('입력창이 비어 있어야 ctrl+p로 들어가요. 쓰던 글을 두려면 ctrl+x, tab을 누르세요.')
 }
 

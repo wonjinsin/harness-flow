@@ -5,15 +5,11 @@ paths:
 
 # Putting a change to use
 
-## Build again after every change
+## After the build
 
-The `cos` in PATH is a link to `skills/chief-of-staff/process/bin/cos` of the main checkout. Git
-ignores that file, so a merge or a pull leaves the old program in use. Once a change to
-`skills/chief-of-staff/` is on `master` there, do this without being asked:
-
-1. `make -C skills/chief-of-staff/process build` in the main checkout, not in a worktree.
-2. `go version -m "$(which cos)"`: `vcs.revision` is the commit that `master` is on.
-3. Say in the report that it was built, and from which commit.
+`AGENTS.md` says when to build again, and with what. A build in a worktree changes nothing for the
+user: the `cos` in PATH links to the main checkout. Check it with `go version -m "$(which cos)"`,
+where `vcs.revision` is the commit that `master` is on, and name that commit in the report.
 
 | Changed | In use |
 |---|---|

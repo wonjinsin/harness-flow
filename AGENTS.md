@@ -57,7 +57,7 @@ instead of brainstorming.
 - `SKILL.md` — which request takes which command. The main session gets its path from `cos` itself, so it follows this copy and not the installed plugin's.
 - `process/` — the Go program `cos` (standard library only; cmd → adapter → port ← service → domain). It alone touches herdr, `gh`, git, and the record in `~/.local/state/cos`. A worktree that it made carries a `made-by-cos` file in its git folder; it leaves every other one alone. It has no command that pushes, comments, approves, or merges.
 - `mod/` — the status board and the delivery of pull request news to open sessions. It reads `cos list --json` and `cos check`; `hooks/contract.fixture.ts` holds real output of both, written by the Go contract test. It also runs `cos clean`, which removes old worktrees, and shows why any of these failed.
-- `.claude/rules/chief-of-staff/` — the rules of the Go program: layers, ports, errors, tests, style. Only Claude Code loads them by itself, so read `architecture.md` there before you change `process/` in another harness, then the file for what you touch.
+- `.claude/rules/chief-of-staff/` — the rules of the Go program (layers, ports, errors, tests, style), and how to check a build and try the mod. Only Claude Code loads them by itself, so read `architecture.md` there before you change `process/` in another harness, then the file for what you touch.
 
 Install by linking `process/bin/cos` into PATH. A copy cannot find its skill and mod.
 

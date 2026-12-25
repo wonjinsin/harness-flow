@@ -105,8 +105,14 @@ function statusOf({ Box, Text }: UI, { board, run, githubAt, failures }: View) {
 
 const timeOf = (at: number) => new Date(at).toTimeString().slice(0, 5)
 
-/** The digit that goes to the session; the board takes it only while it has the keyboard. */
-const hotkeyOf = ({ number }: Worker) => (hasHotkey(number) ? { hotkey: String(number) } : {})
+/** What a session is as a button: the first one drawn gets the keyboard, and each takes its digit while the board has it. */
+const buttonOf = (worker: Worker, view: View) => ({
+  label: titleOf(worker),
+  plain: true as const,
+  autoFocus: true as const,
+  ...(hasHotkey(worker.number) ? { hotkey: String(worker.number) } : {}),
+  onPress: () => view.go(worker.pane),
+})
 
 const hasHotkey = (number: number | null) => number !== null && number <= 9
 
@@ -115,13 +121,12 @@ const numberOf = ({ number }: Worker) => (hasHotkey(number) ? '' : `${number}  `
 
 function drawRow({ Button, Text }: UI, worker: Worker, view: View) {
   const turn = turnOf(worker)
-  const title = titleOf(worker)
 
   return (
-    <Button key={worker.pane} label={title} plain autoFocus {...hotkeyOf(worker)} onPress={() => view.go(worker.pane)}>
+    <Button key={worker.pane} {...buttonOf(worker, view)}>
       <Text wrap="truncate-end">
         <Text color={turn.color} bold>{`${numberOf(worker)}${turn.label}`}</Text>
-        <Text color={FG}>{`  ${title}`}</Text>
+        <Text color={FG}>{`  ${titleOf(worker)}`}</Text>
       </Text>
     </Button>
   )
@@ -139,7 +144,7 @@ function drawCard(ui: UI, worker: Worker, card: Card, view: View) {
 
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Button key={worker.pane} label={card.title} plain autoFocus {...hotkeyOf(worker)} onPress={() => view.go(worker.pane)}>
+      <Button key={worker.pane} {...buttonOf(worker, view)}>
         <Box flexDirection="column">
           <Text wrap="truncate-end">
             <Text color={turn.color} bold>{`▌  ${numberOf(worker)}${turn.label}`}</Text>

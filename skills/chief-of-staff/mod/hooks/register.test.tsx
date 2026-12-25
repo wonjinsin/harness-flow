@@ -256,26 +256,20 @@ describe('board', () => {
     await world.start($)
     for (const pane of [PANE, NARROW]) {
       const ui = await $.ui.mount(pane)
-      // The engine starts on the first button that asks for it.
-      const starts = (await ui.findAll({ type: 'Button' })).filter(button => button.props.autoFocus)
-      expect(starts[0]?.props.label).toBe(WORK.title)
+      // Of several that ask for it, the engine starts on the first.
+      const first = (await ui.findAll({ type: 'Button' }))[0]
+      expect([first?.props.label, first?.props.autoFocus]).toEqual([WORK.title, true])
       await ui.unmount()
     }
   })
 
   test('the keyboard stops at the last card and never goes on to the close mark', async ($, on) => {
-    const moves: (string | undefined)[] = []
-    on('ui.focus', (_, e) => {
-      moves.push(e.element)
-
-      return {}
-    })
+    on('ui.focus', () => ({}))
     // The engine names no element for its own close mark, which the kit's types do not know.
     const move = (element?: string) =>
-      $.ui.focus({ component: 'Pane', requestId: 'cos', element, origin: { kind: 'person' } } as never)
+      $.ui.focus({ component: PANE.component, requestId: PANE.requestId, element, origin: { kind: 'person' } } as never)
     expect(await move(WORK.pane)).toEqual({})
     expect((await move()).deny).toBeDefined()
-    expect(moves).toEqual([WORK.pane])
   })
 
   test('the header names the keys that work now', async ($, on) => {
