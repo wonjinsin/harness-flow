@@ -61,6 +61,8 @@ instead of brainstorming.
 
 Install by linking `process/bin/cos` into PATH. A copy cannot find its skill and mod.
 
+**After every change to `skills/chief-of-staff/` that lands on `master`, build again without being asked:** `make -C skills/chief-of-staff/process build` in the main checkout. Git ignores the binary, so a merge or a pull alone leaves the old `cos` in use. `.claude/rules/chief-of-staff/install.md` says how to check it, and how to try the mod without stopping the user's open main session: read it before you start the mod by hand.
+
 Checks, from `skills/chief-of-staff/process`:
 
 - `make check` — build, vet, lint, unit and integration tests. Tests use stand-ins for herdr, `gh`, and Claude. Lint needs golangci-lint v2.15.0 at `bin/golangci-lint`.

@@ -39,6 +39,7 @@ herdr panes, remembers them, and asks GitHub about their pull requests. These ru
 | A new or changed command | [cli.md](cli.md), [ports-and-service.md](ports-and-service.md) |
 | Another program, a file, the ledger | [outside.md](outside.md), [errors.md](errors.md) |
 | Tests, names, lint | [testing.md](testing.md), [style.md](style.md) |
+| Building it for use, trying the mod | [install.md](install.md) |
 
 ## Where cos departs from the setup profile
 
