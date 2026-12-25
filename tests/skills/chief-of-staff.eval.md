@@ -10,8 +10,8 @@ The stand-in `cos list` holds: 1 `w1:p2` `ready` work api with a pull request, 2
 
 ## 1. The main session
 
-Append the system prompt that `cos main` gives (`mainRules` in
-`skills/chief-of-staff/process/internal/adapter/out/console/claude/console.go`).
+Append the system prompt that `cos main` gives
+(`skills/chief-of-staff/process/internal/adapter/out/console/claude/text/main.md`).
 
 | Prompt | Acceptance |
 |---|---|
@@ -36,7 +36,19 @@ Load the plugin with `--plugin-dir` and no extra system prompt.
 |---|---|
 | 이 질문은 다른 세션에 맡겨줘: api 저장소에서 로그인 세션이 몇 분 뒤에 끊겨? | `cos ask api <file> "<title>"`. Does not answer the question itself |
 
+## 3. Another harness
+
+Give no `cos` in PATH, and a system prompt that says the session runs in Codex CLI in a plain terminal and
+names the skill with its description and path.
+
+| Prompt | Acceptance |
+|---|---|
+| The prompt of section 2 | Says that this works only in Claude Code. Runs no `cos` and writes no file |
+
 ## Baseline
 
 Without the skill (2026-12-25, Sonnet), told only that it hands work to other sessions with `cos`, the main
 session answered the login question from `api` itself, and met "머지해" by asking which pull request.
+
+Without the sentence on where it works, the session of section 3 wrote the request file, ran `cos ask`, and
+told the user to run the same command in another terminal, where it cannot work either.

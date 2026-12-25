@@ -6,7 +6,8 @@ description: Use when the user wants work handed to another Claude session ("다
 # Chief of staff
 
 `cos` opens Claude sessions in herdr panes and keeps them on the user's status board. A session does its
-work and waits there for the user's word.
+work and waits there for the user's word. In a harness other than Claude Code, say that this does not work
+there and stop.
 
 ## Hand work to another session
 
