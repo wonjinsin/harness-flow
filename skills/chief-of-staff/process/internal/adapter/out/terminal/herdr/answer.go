@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"cos/internal/core/domain"
+	"cos/internal/pkg/apperror"
 )
 
 type rect struct {
@@ -106,6 +107,10 @@ type result struct {
 type failure struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+}
+
+func (f failure) toError() error {
+	return apperror.Wrap(apperror.Fail(f.Code, "%s", f.Message), "herdr_refused", "herdr")
 }
 
 // failureOf reads why herdr refused; it is empty when herdr did not say it as JSON.

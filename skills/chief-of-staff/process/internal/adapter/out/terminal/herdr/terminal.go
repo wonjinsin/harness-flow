@@ -22,13 +22,17 @@ const (
 	// herdr types the options of `agent start` into the shell of the pane.
 	maxTyped  = 1024
 	busyShell = "agent_pane_busy"
+	noAgent   = "agent_not_found"
 )
 
-type Terminal struct{}
+// Terminal calls the herdr program. Socket is where the running herdr listens.
+type Terminal struct {
+	socket string
+}
 
 var _ outport.Terminal = (*Terminal)(nil)
 
-func NewTerminal() *Terminal { return &Terminal{} }
+func NewTerminal(socket string) *Terminal { return &Terminal{socket: socket} }
 
 // Screen takes everything in one call: the board asks every few seconds.
 func (t *Terminal) Screen(ctx context.Context) (*domain.Screen, error) {
@@ -67,7 +71,11 @@ func (t *Terminal) Prompt(ctx context.Context, paneID, text string) error {
 }
 
 func (t *Terminal) Focus(ctx context.Context, paneID string) error {
-	return tell(ctx, "agent", "focus", paneID)
+	err := tell(ctx, "agent", "focus", paneID)
+	if apperror.Has(err, noAgent) {
+		return t.focusPane(ctx, paneID)
+	}
+	return err
 }
 
 func (t *Terminal) PressEscape(ctx context.Context, paneID string) error {
@@ -161,7 +169,7 @@ func run(ctx context.Context, args ...string) (string, error) {
 
 func refusal(call program.Call, ended program.Result) error {
 	if why := failureOf(ended.Stderr); why.Message != "" {
-		return apperror.Fail("herdr_refused", "herdr: %s", why.Message)
+		return why.toError()
 	}
 	return program.Failure(call, ended)
 }

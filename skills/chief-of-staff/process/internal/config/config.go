@@ -11,6 +11,8 @@ import (
 type Config struct {
 	// Caller is the pane cos runs in, or empty outside herdr.
 	Caller string
+	// HerdrSocket is where the herdr of that pane listens.
+	HerdrSocket string
 	// StateFolder keeps the ledger and the rules of the sessions.
 	StateFolder string
 	// ReposRoot holds the repositories of the user; empty means beside the repository of cos.
@@ -34,6 +36,7 @@ func Load() (Config, error) {
 	}
 	return Config{
 		Caller:      os.Getenv("HERDR_PANE_ID"),
+		HerdrSocket: os.Getenv("HERDR_SOCKET_PATH"),
 		StateFolder: filepath.Join(home, ".local", "state", "cos"),
 		ReposRoot:   os.Getenv("COS_REPOS_ROOT"),
 		SkillFolder: filepath.Dir(filepath.Dir(filepath.Dir(binary))),

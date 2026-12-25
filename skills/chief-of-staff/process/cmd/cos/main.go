@@ -36,7 +36,7 @@ func run() int {
 	sessions := service.NewSessionService(service.SessionDependencies{
 		SessionProvider:   jsonfile.NewSessionProvider(ledgerPath),
 		SessionRepository: jsonfile.NewSessionRepository(ledgerPath),
-		Terminal:          herdr.NewTerminal(),
+		Terminal:          herdr.NewTerminal(cfg.HerdrSocket),
 		RuleProvider:      textfile.NewRuleProvider(cfg.StateFolder),
 		Checkouts:         git.NewCheckouts(cfg.ReposRoot, cfg.SkillFolder),
 		PullProvider:      github.NewPullProvider(),
