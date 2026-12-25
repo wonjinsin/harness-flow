@@ -1,6 +1,6 @@
 import type { Elements } from 'claude-code'
 
-import type { Board, Run, Worker } from '../../types'
+import type { Board, Failures, Run, Worker } from '../../types'
 import { cardOf, sectionsOf } from '../domain/card'
 import type { Card } from '../domain/card'
 import { FG, GREEN, ORANGE, RED, SOFT, turnOf } from '../domain/states'
@@ -13,6 +13,7 @@ export type View = {
   board: Board
   run: Run
   githubAt: number
+  failures: Failures
   isNarrow: boolean
   /** Goes to a session. */
   go: (pane: string) => Promise<void>
@@ -74,7 +75,7 @@ function drawHead(ui: UI, view: View, sections: ReturnType<typeof sectionsOf>) {
 }
 
 /** What the user has to know about the board itself; nothing when all is well. */
-function statusOf({ Box, Text }: UI, { board, run, githubAt }: View) {
+function statusOf({ Box, Text }: UI, { board, run, githubAt, failures }: View) {
   const { workers, error, lookedAt } = board
   const lines: { text: string; color: string }[] = []
   if (run.isRetired) {
@@ -87,8 +88,9 @@ function statusOf({ Box, Text }: UI, { board, run, githubAt }: View) {
     if (!workers.some(isOpen)) lines.push({ text: '열린 세션 없음', color: SOFT })
     if (lookedAt - (githubAt || run.startedAt) > TOO_LONG) {
       const last = githubAt ? `마지막 확인 ${timeOf(githubAt)}` : '아직 확인하지 못함'
-      lines.push({ text: `GitHub 끊김 (${last})`, color: RED })
+      lines.push({ text: `GitHub 끊김 (${last})${failures.check ? ` · ${failures.check}` : ''}`, color: RED })
     }
+    if (failures.clean) lines.push({ text: `오래된 worktree를 못 지웠어요 · ${failures.clean}`, color: ORANGE })
   }
   if (lines.length === 0) return null
 

@@ -197,7 +197,7 @@ func (w *world) RemoveWorktree(ctx context.Context, folder string) error {
 	if w.isLocked {
 		w.t.Error("a worktree is removed under the ledger lock")
 	}
-	if err := w.refuses["remove"]; err != nil {
+	if err := w.refuses["remove "+folder]; err != nil {
 		return err
 	}
 	delete(w.checkouts, folder)

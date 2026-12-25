@@ -186,11 +186,11 @@ func TestSessionService_Reopen_work(t *testing.T) {
 	})
 }
 
-func TestSessionService_Check_worktrees(t *testing.T) {
+func TestSessionService_Clean(t *testing.T) {
 	t.Parallel()
-	check := func(t *testing.T, w *world) {
+	clean := func(t *testing.T, w *world) {
 		t.Helper()
-		if _, _, err := w.service().Check(context.Background()); err != nil {
+		if err := w.service().Clean(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -198,7 +198,7 @@ func TestSessionService_Check_worktrees(t *testing.T) {
 		w := newWorld(t)
 		closedWork(w, 4*24*time.Hour)
 		w.checkouts[fixFolder] = "fix/renamed"
-		check(t, w)
+		clean(t, w)
 		if len(w.checkouts) != 0 {
 			t.Fatalf("the worktree stays: %v", w.checkouts)
 		}
@@ -207,12 +207,12 @@ func TestSessionService_Check_worktrees(t *testing.T) {
 			t.Errorf("made %v; want %v", w.made, want)
 		}
 	})
-	t.Run("check keeps a worktree that would lose work", func(t *testing.T) {
+	t.Run("clean keeps a worktree that would lose work", func(t *testing.T) {
 		w := newWorld(t)
 		s := closedWork(w, 4*24*time.Hour)
 		w.checkouts[fixFolder] = "fix/renamed"
 		w.isDirty = true
-		check(t, w)
+		clean(t, w)
 		if len(w.checkouts) != 1 || s.Branch != "fix/login" {
 			t.Errorf("worktrees %v, branch %s", w.checkouts, s.Branch)
 		}
@@ -221,16 +221,30 @@ func TestSessionService_Check_worktrees(t *testing.T) {
 		w := newWorld(t)
 		closedWork(w, 4*24*time.Hour)
 		w.checkouts[fixFolder], w.foreign[fixFolder] = "fix/login", true
-		check(t, w)
+		clean(t, w)
 		if len(w.checkouts) != 1 {
 			t.Error("the worktree is gone")
 		}
 	})
-	t.Run("a worktree that cannot be removed fails nothing", func(t *testing.T) {
+	t.Run("a worktree that cannot be removed is named and does not keep the others", func(t *testing.T) {
+		w := newWorld(t)
+		other := closedWork(w, 4*24*time.Hour)
+		other.PaneID, other.Folder = "w9:p8", "/repos/api/.worktrees/other"
+		closedWork(w, 4*24*time.Hour)
+		w.checkouts[fixFolder], w.checkouts[other.Folder] = "fix/login", "other"
+		w.refuses["remove "+fixFolder] = apperror.Fail("git", "no luck")
+		err := w.service().Clean(context.Background())
+		checkError(t, err, "worktrees_kept", "cannot remove "+fixFolder+": no luck")
+		if len(w.checkouts) != 1 {
+			t.Errorf("worktrees %v", w.checkouts)
+		}
+	})
+	t.Run("a check for news removes nothing", func(t *testing.T) {
 		w := newWorld(t)
 		closedWork(w, 4*24*time.Hour)
 		w.checkouts[fixFolder] = "fix/login"
-		w.refuses["remove"] = apperror.Fail("git", "no luck")
-		check(t, w)
+		if _, _, err := w.service().Check(context.Background()); err != nil || len(w.checkouts) != 1 {
+			t.Errorf("worktrees %v, %v", w.checkouts, err)
+		}
 	})
 }

@@ -88,26 +88,39 @@ func TestWork(t *testing.T) {
 		old := h.ok("work", "api", "fix", h.request("fix it"), "login")
 		git(t, tree, "switch", "-q", "-c", "renamed")
 		h.ok("close", old)
-		h.ok("check")
+		h.ok("clean")
 		if _, err := os.Stat(tree); err != nil {
 			t.Fatal("the worktree went at once")
 		}
 		h.age(73 * time.Hour)
-		h.ok("check")
+		equal(t, h.ok("clean"), "")
 		if _, err := os.Stat(tree); err == nil {
 			t.Fatal("the worktree stayed")
 		}
 		h.ok("reopen", old)
 		equal(t, git(t, tree, "branch", "--show-current"), "renamed")
 	})
-	t.Run("check keeps a worktree that would lose work", func(t *testing.T) {
+	t.Run("clean says why a worktree stays that git does not remove", func(t *testing.T) {
+		h, api := withRepo(t)
+		tree := api + "/.worktrees/fix"
+		old := h.ok("work", "api", "fix", h.request("fix it"), "login")
+		module := h.root + "/module"
+		git(t, h.root, "clone", "-q", h.root+"/origin", module)
+		git(t, tree, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", module, "module")
+		git(t, tree, "commit", "-q", "-m", "module")
+		h.ok("close", old)
+		h.age(73 * time.Hour)
+		equal(t, h.fails(1, "clean"), "cos: cannot remove "+tree+
+			": git: fatal: working trees containing submodules cannot be moved or removed\n")
+	})
+	t.Run("clean keeps a worktree that would lose work", func(t *testing.T) {
 		h, api := withRepo(t)
 		old := h.ok("work", "api", "fix", h.request("fix it"), "login")
 		file := api + "/.worktrees/fix/new.txt"
 		check(t, os.WriteFile(file, nil, 0o600))
 		h.ok("close", old)
 		h.age(73 * time.Hour)
-		h.ok("check")
+		h.ok("clean")
 		if _, err := os.Stat(file); err != nil {
 			t.Error("the file is gone")
 		}

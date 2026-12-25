@@ -40,15 +40,7 @@ func (s *SessionService) Check(ctx context.Context) (news, late domain.NewsList,
 		news, late = ledger.News(screen.Panes, now), ledger.Late(screen.Panes, now)
 		return nil
 	})
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, session := range ledger.StaleWork(screen.Panes, time.Now()) {
-		if err := s.cleanWorktree(ctx, session, screen.Panes); err != nil {
-			return nil, nil, err
-		}
-	}
-	return news, late, nil
+	return news, late, err
 }
 
 // countUncommitted returns the files that open sessions have not committed, by pane. A worktree that cannot be read

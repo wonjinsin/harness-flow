@@ -30,8 +30,10 @@ type SessionUseCase interface {
 	Own(ctx context.Context, cmd command.OwnCommand) (domain.Kind, error)
 	// Told remembers what a session was told, so that it is no news any more.
 	Told(ctx context.Context, cmd command.ToldCommand) error
-	// Check asks GitHub about the pull requests of the sessions and removes old worktrees. It returns what open sessions
-	// have not heard yet, and the closed ones that got a comment.
+	// Clean removes the worktrees of sessions that closed long ago, and fails with those it could not remove.
+	Clean(ctx context.Context) error
+	// Check asks GitHub about the pull requests of the sessions. It returns what open sessions have not heard yet, and
+	// the closed ones that got a comment.
 	Check(ctx context.Context) (news, late domain.NewsList, err error)
 	List(ctx context.Context, caller string) (domain.Rows, error)
 }

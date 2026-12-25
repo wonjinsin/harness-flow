@@ -1,4 +1,4 @@
-import type { Board, Run } from '../types'
+import type { Board, Failures, Run } from '../types'
 
 /** The values the board is drawn from. register.tsx makes it: the engine reads the names of the values there. */
 export type State = {
@@ -7,6 +7,7 @@ export type State = {
   changeRun: (change: (before: Run) => Run) => Promise<unknown>
   /** Keeps when GitHub was last asked with success. */
   setGithubAt: (at: number) => Promise<unknown>
+  setFailures: (failures: Failures) => Promise<unknown>
 }
 
 export const NO_BOARD: Board = { workers: [], error: '', lookedAt: 0 }

@@ -61,6 +61,7 @@ func (c *CLI) actions() actions {
 		{"status", `<design|build|pr|waiting|author|reply|merge|done> "<note>"`, c.status},
 		{"pr", `<pull request URL>...`, c.pr},
 		{"check", ``, c.check},
+		{"clean", ``, c.clean},
 		{"told", `<pane> <need id>...`, c.told},
 		{"list", `[--json]`, c.list},
 	}

@@ -87,28 +87,3 @@ func (s *SessionService) restoreWorktree(ctx context.Context, ledger *domain.Led
 	_, err = s.useWorktree(ctx, ledger, session.Worktree(repoFolder))
 	return err
 }
-
-// cleanWorktree removes the worktree of a session that closed long ago, unless files would be lost with it. The
-// branch is remembered first, as the session may have changed it. What fails is tried again at the next check.
-func (s *SessionService) cleanWorktree(ctx context.Context, stale *domain.Session, panes domain.Panes) error {
-	if isOurs, err := s.checkouts.IsOurs(ctx, stale.Folder); err != nil || !isOurs {
-		return nil
-	}
-	branch, err := s.checkouts.RemovableBranch(ctx, stale.Folder)
-	if err != nil || branch == "" {
-		return nil
-	}
-	isStale := false
-	err = s.sessionRepository.Update(ctx, func(ledger *domain.Ledger) error {
-		for _, session := range ledger.StaleWork(panes, time.Now()) {
-			if session.PaneID == stale.PaneID {
-				session.Branch, isStale = branch, true
-			}
-		}
-		return nil
-	})
-	if err == nil && isStale {
-		_ = s.checkouts.RemoveWorktree(ctx, stale.Folder)
-	}
-	return err
-}

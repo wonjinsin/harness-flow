@@ -138,6 +138,13 @@ func (c *CLI) check(ctx context.Context, args []string) error {
 	return c.sayJSON(newCheckView(news, late))
 }
 
+func (c *CLI) clean(ctx context.Context, args []string) error {
+	if len(args) > 0 {
+		return errUsage
+	}
+	return c.sessions.Clean(ctx)
+}
+
 func (c *CLI) pr(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return errUsage

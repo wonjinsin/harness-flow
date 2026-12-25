@@ -143,7 +143,7 @@ describe('board', () => {
     const world = worldOf(on)
     await world.start($)
     expect(world.lines).toEqual([])
-    expect(world.ran.sort()).toEqual(['check', 'list --json'])
+    expect(world.ran.sort()).toEqual(['check', 'clean', 'list --json'])
   })
 
   test('a pane that cannot be placed is told once, with how to open it', async ($, on) => {
@@ -259,10 +259,24 @@ describe('board', () => {
     await world.clock.advance(2 * MINUTE)
     expect(await textOf(ui)).not.toMatch('GitHub 끊김')
     await world.clock.advance(MINUTE)
-    expect(await textOf(ui)).toMatch(/GitHub 끊김 \(마지막 확인 \d\d:\d\d\)/)
+    expect(await textOf(ui)).toMatch(/GitHub 끊김 \(마지막 확인 \d\d:\d\d\) · cos: gh gave no answer in 20s/)
     world.answers.check = JSON.stringify({ news: [], late: [] })
     await world.clock.advance(2 * MINUTE)
     expect(await textOf(ui)).not.toMatch('GitHub 끊김')
+    await ui.unmount()
+  })
+
+  test('the header names an old worktree that cannot be removed until it is gone', async ($, on) => {
+    const world = worldOf(on, { list: [WORK] })
+    world.answers.clean = new Error('cos: cannot remove /repos/api/.worktrees/fix: git: fatal: no luck')
+    await world.start($)
+    const ui = await $.ui.mount(PANE)
+    expect(await textOf(ui)).toMatch(
+      '오래된 worktree를 못 지웠어요 · cos: cannot remove /repos/api/.worktrees/fix: git: fatal: no luck',
+    )
+    world.answers.clean = ''
+    await world.clock.advance(MINUTE)
+    expect(await textOf(ui)).not.toMatch('worktree')
     await ui.unmount()
   })
 })
@@ -318,6 +332,13 @@ describe('news', () => {
     })
     expect(world.lines[0]).toMatch(/w1:p2\] api #1 새 코멘트, CI 실패 → 세션에 전달했어요\.$/)
     expect(toldOf(world.ran).slice(0, 1)).toEqual(told)
+  })
+
+  test('a worktree that takes long to remove holds back no news', async ($, on) => {
+    const world = worldOf(on, { list: LIST, check: { news: [news], late: [] } })
+    world.slow.clean = 100 * SECOND
+    await world.start($)
+    expect(toldOf(world.ran)).toEqual(told)
   })
 
   test('what does not reach the session of a ticket is left to me', async ($, on) => {

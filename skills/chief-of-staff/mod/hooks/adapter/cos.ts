@@ -1,28 +1,32 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Worker } from '../../types'
+import type { Pull, Worker } from '../../types'
 
 const SHORT = 10_000
-/** A check waits for GitHub, and opening a session waits for its Claude. */
+/** A check waits for GitHub, opening a session for its Claude, and cleaning for git to delete many files. */
 const LONG = 120_000
 
-export type News = { pane: string; session: string; url: string; needs: { id: string; kind: string }[] }
+type Need = { id: string; kind: string }
+export type News = { pane: string; session: string; url: string; needs: Need[] }
 export type Late = { pane: string; url: string }
+type Check = { news: News[]; late: Late[] }
 
-type Test = (value: unknown) => boolean
+type Test<T> = (value: unknown) => value is T
 
-const text: Test = value => typeof value === 'string'
-const number: Test = value => typeof value === 'number'
-const flag: Test = value => typeof value === 'boolean'
-const orNull = (test: Test): Test => value => value === null || test(value)
-const listOf = (test: Test): Test => value => Array.isArray(value) && value.every(test)
+const text: Test<string> = value => typeof value === 'string'
+const number: Test<number> = value => typeof value === 'number'
+const flag: Test<boolean> = value => typeof value === 'boolean'
+const orNull = <T,>(test: Test<T>): Test<T | null> => (value): value is T | null => value === null || test(value)
+const listOf = <T,>(test: Test<T>): Test<T[]> => (value): value is T[] => Array.isArray(value) && value.every(test)
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-const recordOf = (test: Test): Test => value => isRecord(value) && Object.values(value).every(test)
-const shape = (fields: Record<string, Test>): Test => value =>
-  isRecord(value) && Object.entries(fields).every(([name, test]) => test(value[name]))
+const recordOf = <T,>(test: Test<T>): Test<Record<string, T>> => (value): value is Record<string, T> =>
+  isRecord(value) && Object.values(value).every(test)
+/** A field that the type has and the test does not, or the other way round, does not compile. */
+const shape = <T,>(fields: { [K in keyof T]: Test<T[K]> }): Test<T> => (value): value is T =>
+  isRecord(value) && Object.entries<Test<unknown>>(fields).every(([name, test]) => test(value[name]))
 
-const PULL = shape({
+const PULL = shape<Pull>({
   url: text,
   state: text,
   ready: flag,
@@ -36,7 +40,7 @@ const PULL = shape({
 })
 
 const WORKERS = listOf(
-  shape({
+  shape<Worker>({
     number: orNull(number),
     pane: text,
     emoji: text,
@@ -54,17 +58,21 @@ const WORKERS = listOf(
   }),
 )
 
-const CHECK = shape({
-  news: listOf(shape({ pane: text, session: text, url: text, needs: listOf(shape({ id: text, kind: text })) })),
-  late: listOf(shape({ pane: text, url: text })),
+const CHECK = shape<Check>({
+  news: listOf(shape<News>({ pane: text, session: text, url: text, needs: listOf(shape<Need>({ id: text, kind: text })) })),
+  late: listOf(shape<Late>({ pane: text, url: text })),
 })
 
 export async function listSessions($: EngineInterface): Promise<Worker[]> {
-  return parse<Worker[]>(await cos($, ['list', '--json'], SHORT), WORKERS, 'cos list')
+  return parse(await cos($, ['list', '--json'], SHORT), WORKERS, 'cos list')
 }
 
-export async function checkPulls($: EngineInterface): Promise<{ news: News[]; late: Late[] }> {
+export async function checkPulls($: EngineInterface): Promise<Check> {
   return parse(await cos($, ['check'], LONG), CHECK, 'cos check')
+}
+
+export async function cleanWorktrees($: EngineInterface): Promise<void> {
+  await cos($, ['clean'], LONG)
 }
 
 export async function markTold($: EngineInterface, pane: string, ids: string[]): Promise<void> {
@@ -88,7 +96,7 @@ async function cos($: EngineInterface, args: string[], timeoutMs: number): Promi
 }
 
 /** An answer of another shape must not look like nothing new. */
-function parse<T>(answer: string, test: Test, command: string): T {
+function parse<T>(answer: string, test: Test<T>, command: string): T {
   let value: unknown
   try {
     value = JSON.parse(answer)
@@ -97,5 +105,5 @@ function parse<T>(answer: string, test: Test, command: string): T {
   }
   if (!test(value)) throw new Error(`${command}: 현황판이 모르는 모양의 답이에요`)
 
-  return value as T
+  return value
 }

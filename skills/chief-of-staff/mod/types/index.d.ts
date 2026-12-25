@@ -33,12 +33,15 @@ export type Worker = {
 /** What the board draws. `lookedAt` is 0 until cos answered once. */
 export type Board = { workers: Worker[]; error: string; lookedAt: number }
 
+/** Why the last run of a job failed; a job that worked has no entry. */
+export type Failures = Record<string, string>
+
 /** This run of the main session. It is retired once another one started. */
 export type Run = { startedAt: number; isRetired: boolean }
 
 declare module 'claude-code' {
   interface PluginState {
-    // Each value has one writer: the board job, the check job, and the start of the session.
-    cos: { board: Shaped<Board>; githubAt: number; run: Shaped<Run> }
+    // Each value has one writer: the board job, the check job, the start of the session, and what runs the jobs.
+    cos: { board: Shaped<Board>; githubAt: number; run: Shaped<Run>; failures: Failures }
   }
 }
