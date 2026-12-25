@@ -50,7 +50,7 @@ export function reportOf(workers: Worker[], before: Looks | undefined, now: numb
   for (const worker of workers.filter(isOpen)) {
     const status = `${worker.state} ${worker.why} ${worker.note}`
     const last = before?.get(worker.pane)
-    const isNew = last?.status !== status
+    const isNew = last?.status !== status && !(last && isGuess(worker))
     const look = last === undefined || isNew ? { status, since: now, isOffered: false } : { ...last }
     if (before !== undefined && isNew && NOTIFY.has(worker.state)) lines.push(`${tagOf(worker)} ${noticeOf(worker)}`)
     const quiet = quietFor(worker)
@@ -63,6 +63,10 @@ export function reportOf(workers: Worker[], before: Looks | undefined, now: numb
 
   return { lines, looks }
 }
+
+/** Whether it waits for others only as GitHub does not tell all about an open PR now. The look before still counts. */
+const isGuess = ({ state, prs }: Worker) =>
+  state === 'review' && prs.some(pull => pull.state === 'OPEN' && (pull.conflict === null || pull.ci === 'unknown'))
 
 /** The minutes after which closing is offered. */
 function quietFor(worker: Worker): number {

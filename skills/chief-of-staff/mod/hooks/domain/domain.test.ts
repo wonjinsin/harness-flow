@@ -172,6 +172,18 @@ describe('report', () => {
     expect(lines).toEqual([`[1 🚀 w1:p3] merge 해도 돼요 · 작업 · api #1 · 환율 문의 · ${URL}`])
   })
 
+  test('a PR that GitHub did not tell all about for a while is not reported again', () => {
+    const ready = workerOf({ kind: 'work', state: 'ready', prs: [pullOf({ ready: true, ci: 'ok' })] })
+    const failed = workerOf({ kind: 'work', state: 'waiting', why: 'ci', prs: [pullOf()] })
+    for (const [known, hidden] of [[ready, { ci: 'ok', conflict: null }], [failed, { ci: 'unknown' }]] as const) {
+      const { looks } = after([known], [{ ...known, state: 'review', why: '', prs: [pullOf(hidden)] }])
+      expect(reportOf([known], looks, 0).lines).toEqual([])
+    }
+    const merged = pullOf({ state: 'MERGED', conflict: null })
+    const { looks } = after([ready], [{ ...ready, state: 'review', prs: [pullOf(), merged] }])
+    expect(reportOf([ready], looks, 0).lines.length).toBe(1)
+  })
+
   test('a ticket is reported with its repo before it has a PR, and with the reason when it is done', () => {
     const work = workerOf({ kind: 'work' })
     expect(after([work], [{ ...work, state: 'waiting' }]).lines[0]).toMatch('작업 · web · 환율 문의')
