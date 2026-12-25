@@ -126,6 +126,15 @@ func TestSessionService_Work(t *testing.T) {
 		_, _, err := work(w)
 		checkError(t, err, "not_ours", fixFolder+" is there already and cos did not make it")
 	})
+	t.Run("a worktree that someone made anew in the place of an old one is left alone", func(t *testing.T) {
+		w := newWorld(t)
+		closedWork(w, time.Hour)
+		w.checkouts[fixFolder], w.foreign[fixFolder] = "fix/login", true
+		_, _, err := work(w)
+		checkError(t, err, "not_ours", fixFolder+" is there already and cos did not make it")
+		_, err = reopen(w, "w9:p9")
+		checkError(t, err, "not_ours", fixFolder+" is there already and cos did not make it")
+	})
 	t.Run("a new ticket whose claude does not start leaves no pane and no worktree", func(t *testing.T) {
 		w := newWorld(t)
 		w.refuses["start"] = apperror.Fail("herdr_refused", "no luck")
@@ -194,6 +203,15 @@ func TestSessionService_Check_worktrees(t *testing.T) {
 		check(t, w)
 		if len(w.checkouts) != 1 || s.Branch != "fix/login" {
 			t.Errorf("worktrees %v, branch %s", w.checkouts, s.Branch)
+		}
+	})
+	t.Run("a worktree that someone made anew in the place of an old one stays", func(t *testing.T) {
+		w := newWorld(t)
+		closedWork(w, 4*24*time.Hour)
+		w.checkouts[fixFolder], w.foreign[fixFolder] = "fix/login", true
+		check(t, w)
+		if len(w.checkouts) != 1 {
+			t.Error("the worktree is gone")
 		}
 	})
 	t.Run("a worktree that cannot be removed fails nothing", func(t *testing.T) {

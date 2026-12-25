@@ -167,6 +167,22 @@ func TestCheckouts_AddWorktree(t *testing.T) {
 			t.Errorf("error %v; the worktree is gone", err)
 		}
 	})
+	t.Run("a worktree that another cos makes while the origin is asked stays", func(t *testing.T) {
+		_, repo := clone(t)
+		tree := domain.NewWorktree(repo, "fix")
+		// git runs this for every question to the origin, which is when the other one is faster.
+		faster := filepath.Join(t.TempDir(), "upload-pack")
+		script := "#!/bin/sh\n[ -e " + tree.Folder + " ] || env -u GIT_DIR git -C " + repo +
+			" worktree add --quiet --no-track -b fix " + tree.Folder + " trunk >&2\nexec git-upload-pack \"$@\"\n"
+		if err := os.WriteFile(faster, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		run(t, repo, "config", "remote.origin.uploadpack", faster)
+		err := newCheckouts(repo).AddWorktree(ctx, tree)
+		if !apperror.Has(err, "worktree_there") || !newCheckouts(repo).HasCheckout(ctx, tree.Folder) {
+			t.Errorf("error %v; the worktree of the other one is gone", err)
+		}
+	})
 	t.Run("an origin that cannot be reached is a failure", func(t *testing.T) {
 		origin, repo := clone(t)
 		if err := os.RemoveAll(origin); err != nil {
@@ -177,6 +193,37 @@ func TestCheckouts_AddWorktree(t *testing.T) {
 			t.Errorf("error %v", err)
 		}
 	})
+}
+
+func TestCheckouts_IsOurs(t *testing.T) {
+	t.Parallel()
+	isOurs := func(t *testing.T, repo, folder string) bool {
+		t.Helper()
+		is, err := newCheckouts(repo).IsOurs(ctx, folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return is
+	}
+	_, repo := clone(t)
+	tree := addWorktree(t, repo, "fix")
+	if !isOurs(t, repo, tree.Folder) {
+		t.Error("a worktree that cos made is not ours")
+	}
+	if got := run(t, tree.Folder, "status", "--porcelain", "--ignored"); got != "" {
+		t.Errorf("the mark shows in the status: %q", got)
+	}
+	run(t, repo, "worktree", "remove", tree.Folder)
+	if isOurs(t, repo, tree.Folder) {
+		t.Error("a worktree that is gone is ours")
+	}
+	run(t, repo, "worktree", "add", "--quiet", tree.Folder, "fix")
+	if isOurs(t, repo, tree.Folder) {
+		t.Error("a worktree that someone made anew in the same place is ours")
+	}
+	if isOurs(t, repo, repo) {
+		t.Error("the main checkout is ours")
+	}
 }
 
 func TestCheckouts_RemoveWorktree(t *testing.T) {

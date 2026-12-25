@@ -37,6 +37,7 @@ type world struct {
 	lastPane  int
 	keys      []string
 	checkouts map[string]string
+	foreign   map[string]bool
 	made      []string
 	isDirty   bool
 	files     int
@@ -56,6 +57,7 @@ func newWorld(t *testing.T) *world {
 		refuses:   map[string]error{},
 		lastPane:  1,
 		checkouts: map[string]string{},
+		foreign:   map[string]bool{},
 	}
 }
 
@@ -143,6 +145,10 @@ func (w *world) Find(_ context.Context, repo string) (string, error) {
 func (w *world) FindOwn(context.Context) (string, error) { return "/repos/tool", nil }
 
 func (w *world) HasCheckout(_ context.Context, folder string) bool { return w.checkouts[folder] != "" }
+
+func (w *world) IsOurs(ctx context.Context, folder string) (bool, error) {
+	return w.HasCheckout(ctx, folder) && !w.foreign[folder], nil
+}
 
 func (w *world) AddWorktree(_ context.Context, tree domain.Worktree) error {
 	if w.isLocked {

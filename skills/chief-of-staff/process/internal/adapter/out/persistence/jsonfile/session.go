@@ -8,16 +8,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"syscall"
-	"time"
 
 	"cos/internal/core/domain"
 	outport "cos/internal/core/port/out"
 	"cos/internal/pkg/apperror"
+	"cos/internal/pkg/filelock"
 	"cos/internal/pkg/wholefile"
 )
-
-const lockPause = 5 * time.Millisecond
 
 type SessionProvider struct {
 	path string
@@ -88,15 +85,9 @@ func lock(ctx context.Context, path string) (func(), error) {
 	if err != nil {
 		return nil, apperror.Wrap(err, "ledger_not_locked", "cannot lock %s", path)
 	}
-	for {
-		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			return func() { _ = file.Close() }, nil
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) || ctx.Err() != nil {
-			_ = file.Close()
-			return nil, apperror.Wrap(err, "ledger_not_locked", "cannot lock %s", path)
-		}
-		time.Sleep(lockPause)
+	if err := filelock.Wait(ctx, file); err != nil {
+		_ = file.Close()
+		return nil, err
 	}
+	return func() { _ = file.Close() }, nil
 }

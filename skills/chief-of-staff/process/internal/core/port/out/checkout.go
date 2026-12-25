@@ -13,7 +13,10 @@ type Checkouts interface {
 	// FindOwn returns the main checkout of the repository that cos itself is in.
 	FindOwn(ctx context.Context) (string, error)
 	HasCheckout(ctx context.Context, folder string) bool
-	// AddWorktree checks out the branch. A branch that is new starts at the newest commit of the default branch.
+	// IsOurs reports whether cos made the worktree that is in the folder now, and nobody made it anew since.
+	IsOurs(ctx context.Context, folder string) (bool, error)
+	// AddWorktree checks out the branch in a folder that is not there yet. A branch that is new starts at the newest
+	// commit of the default branch.
 	AddWorktree(ctx context.Context, tree domain.Worktree) error
 	// CountUncommitted returns how many files of a worktree are changed or new.
 	CountUncommitted(ctx context.Context, folder string) (int, error)

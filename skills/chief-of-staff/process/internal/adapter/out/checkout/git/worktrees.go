@@ -9,6 +9,7 @@ import (
 
 	"cos/internal/core/domain"
 	"cos/internal/pkg/apperror"
+	"cos/internal/pkg/filelock"
 	"cos/internal/pkg/program"
 	"cos/internal/pkg/wholefile"
 )
@@ -19,13 +20,30 @@ const (
 	excluded     = "/" + domain.WorktreesFolder + "/"
 	// untracked makes git tell of new files whatever the user configured. They would be lost without a word.
 	untracked = "--untracked-files=normal"
-	// refused is the exit code of a git that would not do it.
-	refused = 128
+	// mark is a file in the folder that git keeps about a worktree. It goes with the worktree, whoever removes that.
+	mark = "made-by-cos"
 )
 
 func (c *Checkouts) HasCheckout(_ context.Context, folder string) bool {
 	_, err := os.Stat(filepath.Join(folder, ".git"))
 	return err == nil
+}
+
+func (c *Checkouts) IsOurs(ctx context.Context, folder string) (bool, error) {
+	if !c.HasCheckout(ctx, folder) {
+		return false, nil
+	}
+	path, err := markOf(ctx, folder)
+	if err != nil {
+		return false, err
+	}
+	_, err = os.Stat(path)
+	return err == nil, nil
+}
+
+func markOf(ctx context.Context, folder string) (string, error) {
+	about, err := run(ctx, folder, "rev-parse", "--absolute-git-dir")
+	return filepath.Join(about, mark), err
 }
 
 // AddWorktree leaves nothing behind when it fails.
@@ -42,10 +60,6 @@ func (c *Checkouts) AddWorktree(ctx context.Context, tree domain.Worktree) error
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(tree.Folder); os.IsNotExist(err) {
-		// git still knows a worktree whose folder was deleted by hand, and would not make it again.
-		_, _ = answers(ctx, tree.RepoFolder, "worktree", "remove", tree.Folder)
-	}
 	args := []string{"worktree", "add", "--quiet", tree.Folder, tree.Branch}
 	if !isThere {
 		start, err := fetchStart(ctx, tree)
@@ -54,19 +68,41 @@ func (c *Checkouts) AddWorktree(ctx context.Context, tree domain.Worktree) error
 		}
 		args = []string{"worktree", "add", "--quiet", "--no-track", "-b", tree.Branch, tree.Folder, start}
 	}
-	call := inside(tree.RepoFolder, addLimit, args...)
-	result, err := program.Run(ctx, call)
-	if err == nil && result.ExitCode == 0 {
-		return nil
+	return c.makeAlone(ctx, tree, args)
+}
+
+// makeAlone runs the git command that makes the worktree while no other cos makes one in the repository. The folder
+// is not there before, so whatever a failure leaves in it is ours to remove.
+func (c *Checkouts) makeAlone(ctx context.Context, tree domain.Worktree, args []string) error {
+	repo, err := os.Open(tree.RepoFolder)
+	if err != nil {
+		return apperror.Wrap(err, "repository_not_read", "cannot read %s", tree.RepoFolder)
 	}
-	// git cleans up when it refuses. What a failed hook or the time limit leaves is a worktree that nobody knows.
-	if err != nil || result.ExitCode != refused {
+	defer func() { _ = repo.Close() }()
+	if err := filelock.Wait(ctx, repo); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(tree.Folder); err == nil {
+		return apperror.Fail("worktree_there", "%s is there already", tree.Folder)
+	}
+	// git still knows a worktree whose folder was deleted by hand, and would not make it again.
+	_, _ = answers(ctx, tree.RepoFolder, "worktree", "remove", tree.Folder)
+	_, err = program.Output(ctx, inside(tree.RepoFolder, addLimit, args...))
+	if err == nil {
+		err = markOurs(ctx, tree.Folder)
+	}
+	if err != nil {
 		_ = c.RemoveWorktree(context.WithoutCancel(ctx), tree.Folder)
 	}
-	if err == nil {
-		err = program.Failure(call, result)
-	}
 	return err
+}
+
+func markOurs(ctx context.Context, folder string) error {
+	path, err := markOf(ctx, folder)
+	if err != nil {
+		return err
+	}
+	return wholefile.Replace(path, "")
 }
 
 // exclude keeps the worktrees out of the status of the repository, unless something does so already.

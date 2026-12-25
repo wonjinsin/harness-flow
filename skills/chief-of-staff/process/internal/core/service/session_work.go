@@ -51,10 +51,20 @@ func (s *SessionService) prepareWorktree(ctx context.Context, cmd command.WorkCo
 	if closed != nil {
 		tree = closed.Worktree(repoFolder)
 	}
+	isMade, err := s.useWorktree(ctx, ledger, tree)
+	return tree, isMade, err
+}
+
+// useWorktree makes the worktree, or takes the one that cos made for the branch before. It reports which.
+func (s *SessionService) useWorktree(ctx context.Context, ledger *domain.Ledger, tree domain.Worktree) (bool, error) {
 	if !s.checkouts.HasCheckout(ctx, tree.Folder) {
-		return tree, true, s.checkouts.AddWorktree(ctx, tree)
+		return true, s.checkouts.AddWorktree(ctx, tree)
 	}
-	return tree, false, ledger.CheckWorktree(tree)
+	isOurs, err := s.checkouts.IsOurs(ctx, tree.Folder)
+	if err != nil {
+		return false, err
+	}
+	return false, ledger.CheckWorktree(tree, isOurs)
 }
 
 // dropWorktree removes a new worktree that no session came to use. One that cannot go stays, as its files matter more.
@@ -70,20 +80,18 @@ func (s *SessionService) restoreWorktree(ctx context.Context, ledger *domain.Led
 	if !session.HasWorktree() {
 		return nil
 	}
-	if s.checkouts.HasCheckout(ctx, session.Folder) {
-		return ledger.CheckWorktree(session.Worktree(""))
-	}
 	repoFolder, err := s.checkouts.Find(ctx, session.Repo)
 	if err != nil {
 		return err
 	}
-	return s.checkouts.AddWorktree(ctx, session.Worktree(repoFolder))
+	_, err = s.useWorktree(ctx, ledger, session.Worktree(repoFolder))
+	return err
 }
 
 // cleanWorktree removes the worktree of a session that closed long ago, unless files would be lost with it. The
 // branch is remembered first, as the session may have changed it. What fails is tried again at the next check.
 func (s *SessionService) cleanWorktree(ctx context.Context, stale *domain.Session, panes domain.Panes) error {
-	if !s.checkouts.HasCheckout(ctx, stale.Folder) {
+	if isOurs, err := s.checkouts.IsOurs(ctx, stale.Folder); err != nil || !isOurs {
 		return nil
 	}
 	branch, err := s.checkouts.RemovableBranch(ctx, stale.Folder)

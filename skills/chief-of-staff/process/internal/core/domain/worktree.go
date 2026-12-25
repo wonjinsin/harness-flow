@@ -44,11 +44,11 @@ func (l *Ledger) MadeWorktree(folder string) bool {
 	return slices.ContainsFunc(l.Sessions, func(s *Session) bool { return s.HasWorktree() && s.Folder == folder })
 }
 
-// CheckWorktree refuses a folder that is there already, unless cos made it for the branch. The names of two branches
+// CheckWorktree refuses a folder that is there already, unless cos made it, for the branch. The names of two branches
 // can lead to one folder, and the newest session that has it says whose it is.
-func (l *Ledger) CheckWorktree(tree Worktree) error {
+func (l *Ledger) CheckWorktree(tree Worktree, isOurs bool) error {
 	for _, s := range slices.Backward(l.Sessions) {
-		if !s.HasWorktree() || s.Folder != tree.Folder {
+		if !isOurs || !s.HasWorktree() || s.Folder != tree.Folder {
 			continue
 		}
 		if s.Branch != tree.Branch {
