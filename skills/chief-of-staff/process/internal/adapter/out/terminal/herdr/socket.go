@@ -20,29 +20,35 @@ type paneTarget struct {
 
 // focusPane asks over the socket, as the herdr program goes only to panes that have an agent.
 func (t *Terminal) focusPane(ctx context.Context, paneID string) error {
+	refused, err := t.send(ctx, request{ID: "cos", Method: "pane.focus", Params: paneTarget{PaneID: paneID}})
+	if err != nil {
+		return apperror.Wrap(err, "herdr_silent", "cannot go to %s", paneID)
+	}
+	if refused != nil {
+		return refused.toError()
+	}
+	return nil
+}
+
+// send returns why herdr refused; nil means that it did not.
+func (t *Terminal) send(ctx context.Context, call request) (*failure, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", t.socket)
 	if err != nil {
-		return apperror.Wrap(err, "herdr_silent", "cannot go to %s", paneID)
+		return nil, err
 	}
 	defer func() { _ = conn.Close() }()
+	deadline, _ := ctx.Deadline()
+	if err := conn.SetDeadline(deadline); err != nil {
+		return nil, err
+	}
+	if err := json.NewEncoder(conn).Encode(call); err != nil {
+		return nil, err
+	}
 	var answer struct {
 		Error *failure `json:"error"`
 	}
-	deadline, _ := ctx.Deadline()
-	err = conn.SetDeadline(deadline)
-	if err == nil {
-		err = json.NewEncoder(conn).Encode(request{ID: "cos", Method: "pane.focus", Params: paneTarget{PaneID: paneID}})
-	}
-	if err == nil {
-		err = json.NewDecoder(conn).Decode(&answer)
-	}
-	if err != nil {
-		return apperror.Wrap(err, "herdr_silent", "cannot go to %s", paneID)
-	}
-	if answer.Error != nil {
-		return answer.Error.toError()
-	}
-	return nil
+	err = json.NewDecoder(conn).Decode(&answer)
+	return answer.Error, err
 }

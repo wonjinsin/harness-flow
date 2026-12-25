@@ -40,12 +40,13 @@ func (l *Ledger) Remove(paneID string) {
 	l.Sessions = slices.DeleteFunc(l.Sessions, func(s *Session) bool { return s.PaneID == paneID })
 }
 
-// Notice takes in which panes are there. The user can close a pane without cos, so a session counts as closed from when
-// its pane is first found gone.
+// Notice takes in which panes are there, and the conversations in them. The user can close a pane without cos, so a
+// session counts as closed from when its pane is first found gone.
 func (l *Ledger) Notice(panes Panes, now time.Time) {
 	for _, s := range l.Sessions {
-		if panes.Find(s.PaneID) != nil {
+		if pane := panes.Find(s.PaneID); pane != nil {
 			s.ClosedAt = time.Time{}
+			s.Meet(pane)
 		} else {
 			s.Close(nil, now)
 		}

@@ -170,7 +170,6 @@ func (s *Session) Meet(pane *Pane) {
 func (s *Session) Observe(pane *Pane, now time.Time) {
 	state, why := s.judge(pane.Status, now)
 	s.enter(state, why, now)
-	s.Meet(pane)
 }
 
 func (s *Session) enter(state, why string, now time.Time) {

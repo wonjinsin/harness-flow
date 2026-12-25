@@ -2,6 +2,7 @@ package github
 
 import (
 	"cmp"
+	"slices"
 	"time"
 
 	"cos/internal/core/domain"
@@ -74,7 +75,11 @@ func (fs failures) partsOf(name string) []string {
 	return parts
 }
 
+// checksPart is the field of a pull request that holds its checks.
+const checksPart = "commits"
+
 type pull struct {
+	missing        []string
 	State          string    `json:"state"`
 	MergedAt       time.Time `json:"mergedAt"`
 	IsDraft        bool      `json:"isDraft"`
@@ -154,6 +159,9 @@ func (p *pull) toFacts(url string) *domain.PullFacts {
 
 // checks reads a state that nobody knows here as a failure, so that it is looked at.
 func (p *pull) checks() domain.Checks {
+	if slices.Contains(p.missing, checksPart) {
+		return domain.ChecksUnknown
+	}
 	if len(p.Commits.Nodes) == 0 || p.Commits.Nodes[0].Commit.Checks == nil {
 		return domain.ChecksNone
 	}

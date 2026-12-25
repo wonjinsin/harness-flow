@@ -33,7 +33,7 @@ func (c *Checkouts) IsOurs(ctx context.Context, folder string) (bool, error) {
 	if !c.HasCheckout(ctx, folder) {
 		return false, nil
 	}
-	path, err := markOf(ctx, folder)
+	path, err := gitPath(ctx, folder, mark)
 	if err != nil {
 		return false, err
 	}
@@ -41,9 +41,9 @@ func (c *Checkouts) IsOurs(ctx context.Context, folder string) (bool, error) {
 	return err == nil, nil
 }
 
-func markOf(ctx context.Context, folder string) (string, error) {
-	about, err := run(ctx, folder, "rev-parse", "--absolute-git-dir")
-	return filepath.Join(about, mark), err
+// gitPath tells where git keeps a file of its own about the checkout.
+func gitPath(ctx context.Context, folder, name string) (string, error) {
+	return run(ctx, folder, "rev-parse", "--path-format=absolute", "--git-path", name)
 }
 
 // AddWorktree leaves nothing behind when it fails.
@@ -98,7 +98,7 @@ func (c *Checkouts) makeAlone(ctx context.Context, tree domain.Worktree, args []
 }
 
 func markOurs(ctx context.Context, folder string) error {
-	path, err := markOf(ctx, folder)
+	path, err := gitPath(ctx, folder, mark)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func exclude(ctx context.Context, tree domain.Worktree) error {
 	if err != nil || isIgnored {
 		return err
 	}
-	path, err := run(ctx, tree.RepoFolder, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
+	path, err := gitPath(ctx, tree.RepoFolder, "info/exclude")
 	if err != nil {
 		return err
 	}

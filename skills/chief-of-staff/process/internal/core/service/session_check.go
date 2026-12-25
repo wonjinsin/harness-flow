@@ -29,9 +29,6 @@ func (s *SessionService) Check(ctx context.Context) (news, late domain.NewsList,
 		now := time.Now()
 		ledger.Notice(screen.Panes, now)
 		for _, session := range ledger.Sessions {
-			if pane := screen.Panes.Find(session.PaneID); pane != nil {
-				session.Meet(pane)
-			}
 			session.Look(found, now)
 			if count, isCounted := uncommitted[session.PaneID]; isCounted {
 				session.Uncommitted = count

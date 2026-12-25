@@ -101,12 +101,11 @@ func (t *Terminal) Start(ctx context.Context, launch domain.Launch) error {
 		if err != nil || result.ExitCode == 0 {
 			return err
 		}
-		why := failureOf(result.Stderr)
-		if why.Code != busyShell {
-			return refusal(call, result)
+		if err = refusal(call, result); !apperror.Has(err, busyShell) {
+			return err
 		}
 		if time.Now().After(giveUp) {
-			return apperror.Fail(outport.ShellBusy, "herdr: %s", why.Message)
+			return apperror.Fail(outport.ShellBusy, "%s", err)
 		}
 		time.Sleep(shellPause)
 	}

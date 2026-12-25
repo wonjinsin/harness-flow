@@ -39,24 +39,27 @@ func (s *Session) Worktree(repoFolder string) Worktree {
 	return Worktree{RepoFolder: repoFolder, Folder: s.Folder, Branch: s.Branch}
 }
 
-// MadeWorktree reports whether cos made the worktree in the folder.
-func (l *Ledger) MadeWorktree(folder string) bool {
-	return slices.ContainsFunc(l.Sessions, func(s *Session) bool { return s.HasWorktree() && s.Folder == folder })
+// WorktreeOf returns the newest session that has the worktree in the folder; nil means that none has.
+func (l *Ledger) WorktreeOf(folder string) *Session {
+	for _, s := range slices.Backward(l.Sessions) {
+		if s.HasWorktree() && s.Folder == folder {
+			return s
+		}
+	}
+	return nil
 }
 
 // CheckWorktree refuses a folder that is there already, unless cos made it, for the branch. The names of two branches
 // can lead to one folder, and the newest session that has it says whose it is.
 func (l *Ledger) CheckWorktree(tree Worktree, isOurs bool) error {
-	for _, s := range slices.Backward(l.Sessions) {
-		if !isOurs || !s.HasWorktree() || s.Folder != tree.Folder {
-			continue
-		}
-		if s.Branch != tree.Branch {
-			return apperror.Fail("other_branch", "%s is the worktree of %s", tree.Folder, s.Branch)
-		}
-		return nil
+	session := l.WorktreeOf(tree.Folder)
+	if !isOurs || session == nil {
+		return apperror.Fail("not_ours", "%s is there already and cos did not make it", tree.Folder)
 	}
-	return apperror.Fail("not_ours", "%s is there already and cos did not make it", tree.Folder)
+	if session.Branch != tree.Branch {
+		return apperror.Fail("other_branch", "%s is the worktree of %s", tree.Folder, session.Branch)
+	}
+	return nil
 }
 
 // WorkOn returns the closed session that goes on with the branch; nil means that a new one starts.

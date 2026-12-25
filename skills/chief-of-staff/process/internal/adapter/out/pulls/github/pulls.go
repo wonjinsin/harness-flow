@@ -65,13 +65,10 @@ func (p *PullProvider) Look(ctx context.Context, urls []string) (domain.Pulls, e
 		if json.Unmarshal(answer.Data[name], &found) != nil || found.State == "" {
 			continue
 		}
-		facts, missing := found.toFacts(url), answer.Errors.partsOf(name)
-		if slices.Contains(missing, "commits") {
-			facts.Checks = domain.ChecksUnknown
-		}
-		// What is missing anywhere else would look like nothing there, as no open comments.
-		if !slices.ContainsFunc(missing, func(part string) bool { return part != "commits" }) {
-			pulls = append(pulls, domain.NewPull(facts, viewer.Login))
+		found.missing = answer.Errors.partsOf(name)
+		// What is missing anywhere but in the checks would look like nothing there, as no open comments.
+		if !slices.ContainsFunc(found.missing, func(part string) bool { return part != checksPart }) {
+			pulls = append(pulls, domain.NewPull(found.toFacts(url), viewer.Login))
 		}
 	}
 	return pulls, nil

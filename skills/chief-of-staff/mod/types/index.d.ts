@@ -31,9 +31,9 @@ export type Worker = {
 }
 
 /** What the board draws. `lookedAt` is 0 until cos answered once. */
-export type Board = { workers: Worker[]; error: string; lookedAt: number }
+export type Board = { workers: Worker[]; lookedAt: number }
 
-/** Why the last run of a job failed; a job that worked has no entry. */
+/** Why the last run of a job failed; it is empty for a job that worked. */
 export type Failures = Record<string, string>
 
 /** This run of the main session. It is retired once another one started. */

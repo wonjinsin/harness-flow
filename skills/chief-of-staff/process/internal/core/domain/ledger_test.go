@@ -130,4 +130,12 @@ func TestLedger_Notice(t *testing.T) {
 			t.Errorf("closed at %v", s.ClosedAt)
 		}
 	})
+	t.Run("the session id is kept when herdr does not say", func(t *testing.T) {
+		l := ledgerOf("w1:p2")
+		l.Notice(domain.Panes{{ID: "w1:p2", SessionID: "xyz"}}, now)
+		l.Notice(open, later)
+		if s := l.Sessions[0]; s.SessionID != "xyz" {
+			t.Errorf("session id = %q; want xyz", s.SessionID)
+		}
+	})
 }

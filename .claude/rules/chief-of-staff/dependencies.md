@@ -9,12 +9,12 @@ Calls run command line, inbound port, service, outbound port, adapter. Imports p
 
 ```text
 cmd/cos ---------------> config, adapters, service
-adapter/in/cli --------> inbound port, command, domain, apperror
+adapter/in/cli --------> inbound port, command, domain, internal/pkg
 service ---------------> inbound and outbound ports, command, domain, apperror
 port/in, port/in/command -> domain
 port/out --------------> domain
 adapter/out/* ---------> outbound port, domain, internal/pkg
-domain ----------------> standard library, apperror
+domain ----------------> standard library, apperror, oneline
 ```
 
 - `internal/core` never imports an adapter, `os`, `os/exec`, `net` or `encoding/json`. Domain also
@@ -28,7 +28,7 @@ Wrong, as the service reaches past the port and domain reads the clock:
 
 ```go
 out, err := exec.Command("herdr", "pane", "list").Output() // in service
-s.ActiveAt = time.Now()                                    // in domain
+s.ClosedAt = time.Now()                                    // in domain
 ```
 
 ## Composition

@@ -9,7 +9,7 @@ import { drawBoard } from './ui/board'
 
 const PANE = 'cos'
 
-const board = atom({ plugin: 'cos', key: 'board' } as const, NO_BOARD, { shape: 'board-1' })
+const board = atom({ plugin: 'cos', key: 'board' } as const, NO_BOARD, { shape: 'board-2' })
 const run = atom({ plugin: 'cos', key: 'run' } as const, NO_RUN, { shape: 'run-1' })
 const githubAt = atom({ plugin: 'cos', key: 'githubAt' } as const, 0)
 const failures = atom({ plugin: 'cos', key: 'failures' } as const, {})
@@ -24,7 +24,8 @@ export const register: Register = on => {
       changeBoard: change => update($, board, change),
       changeRun: change => update($, run, change),
       setGithubAt: at => update($, githubAt, () => at),
-      setFailures: found => update($, failures, () => found),
+      readFailures: () => read($, failures),
+      changeFailures: change => update($, failures, change),
     }
     await startJobs($, state)
 

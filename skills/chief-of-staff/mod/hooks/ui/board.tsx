@@ -76,12 +76,12 @@ function drawHead(ui: UI, view: View, sections: ReturnType<typeof sectionsOf>) {
 
 /** What the user has to know about the board itself; nothing when all is well. */
 function statusOf({ Box, Text }: UI, { board, run, githubAt, failures }: View) {
-  const { workers, error, lookedAt } = board
+  const { workers, lookedAt } = board
   const lines: { text: string; color: string }[] = []
   if (run.isRetired) {
     lines.push({ text: '다른 곳에서 메인 세션을 새로 열어서, 여기서는 GitHub를 보지 않아요.', color: ORANGE })
-  } else if (error !== '') {
-    lines.push({ text: `끊김 · ${error}`, color: RED })
+  } else if (failures.list) {
+    lines.push({ text: `끊김 · ${failures.list}`, color: RED })
   } else if (lookedAt === 0) {
     lines.push({ text: '연결 중', color: SOFT })
   } else {

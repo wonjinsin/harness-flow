@@ -70,7 +70,7 @@ func (s *SessionService) useWorktree(ctx context.Context, ledger *domain.Ledger,
 // dropWorktree removes a new worktree that no session came to use. One that cannot go stays, as its files matter more.
 func (s *SessionService) dropWorktree(ctx context.Context, tree domain.Worktree) {
 	ledger, err := s.sessionProvider.Load(ctx)
-	if err == nil && !ledger.MadeWorktree(tree.Folder) {
+	if err == nil && ledger.WorktreeOf(tree.Folder) == nil {
 		_ = s.checkouts.RemoveWorktree(ctx, tree.Folder)
 	}
 }

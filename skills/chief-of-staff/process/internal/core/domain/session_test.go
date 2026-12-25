@@ -63,12 +63,4 @@ func TestSession_Observe(t *testing.T) {
 			t.Errorf("since = %v; want %v", s.Since, now)
 		}
 	})
-	t.Run("the session id is kept when herdr does not say", func(t *testing.T) {
-		s := newSession(domain.Ask)
-		s.Observe(&domain.Pane{SessionID: "abc"}, now)
-		s.Observe(&domain.Pane{}, now)
-		if s.SessionID != "abc" {
-			t.Errorf("session id = %q; want abc", s.SessionID)
-		}
-	})
 }

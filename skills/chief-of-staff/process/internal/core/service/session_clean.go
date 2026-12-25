@@ -40,10 +40,9 @@ func (s *SessionService) cleanWorktree(ctx context.Context, stale *domain.Sessio
 	isStale := false
 	err = s.sessionRepository.Update(ctx, func(ledger *domain.Ledger) error {
 		// The session may have been opened again since.
-		still := ledger.StaleWork(panes, time.Now())
-		i := slices.IndexFunc(still, func(session *domain.Session) bool { return session.PaneID == stale.PaneID })
-		if i >= 0 {
-			still[i].Branch, isStale = branch, true
+		session := ledger.Find(stale.PaneID)
+		if slices.Contains(ledger.StaleWork(panes, time.Now()), session) {
+			session.Branch, isStale = branch, true
 		}
 		return nil
 	})

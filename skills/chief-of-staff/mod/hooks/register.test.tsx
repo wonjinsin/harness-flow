@@ -275,7 +275,7 @@ describe('board', () => {
       '오래된 worktree를 못 지웠어요 · cos: cannot remove /repos/api/.worktrees/fix: git: fatal: no luck',
     )
     world.answers.clean = ''
-    await world.clock.advance(MINUTE)
+    await world.clock.advance(60 * MINUTE)
     expect(await textOf(ui)).not.toMatch('worktree')
     await ui.unmount()
   })
