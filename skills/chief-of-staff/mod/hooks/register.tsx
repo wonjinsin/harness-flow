@@ -50,14 +50,21 @@ export const register: Register = on => {
     return {}
   })
 
-  // The arrows of a board that is higher than its pane would scroll it, and not go to the next card.
-  on('ui.key', { component: 'Pane', requestId: PANE, key: ['up', 'down'] }, ($, e, next) =>
-    next({ ...e, action: e.key === 'up' ? 'abovePrompt:previous' : 'abovePrompt:next' }),
-  )
+  let isArrow = false
 
-  // No element is a stop of the engine after the last card: on the close mark, enter would close the board.
+  // The arrows of a board that is higher than its pane would scroll it, and not go to the next card.
+  on('ui.key', { component: 'Pane', requestId: PANE, key: ['up', 'down'] }, async ($, e, next) => {
+    isArrow = true
+    try {
+      return await next({ ...e, action: e.key === 'up' ? 'abovePrompt:previous' : 'abovePrompt:next' })
+    } finally {
+      isArrow = false
+    }
+  })
+
+  // No element is a stop of the engine: after the last card comes the close mark, where enter closes the board.
   on('ui.focus', { requestId: PANE }, ($, e, next) =>
-    e.element === undefined ? { deny: 'the board stops at its last card' } : next(e),
+    isArrow && e.element === undefined ? { deny: 'the arrows stop at the last card' } : next(e),
   )
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) =>
