@@ -7,6 +7,7 @@ import (
 
 	"cos/internal/core/domain"
 	"cos/internal/core/port/in/command"
+	"cos/internal/pkg/apperror"
 )
 
 func list(t *testing.T, w *world) domain.Rows {
@@ -60,6 +61,19 @@ func TestSessionService_List(t *testing.T) {
 			t.Error("the time it ended moves")
 		}
 	})
+	t.Run("a session whose claude never came up is shown as ended after two minutes", func(t *testing.T) {
+		w := newWorld(t)
+		old := w.add("w9:p9", domain.Ask, func(s *domain.Session) { s.SessionID = "old" })
+		w.refuses["start"] = apperror.Fail("shell_busy", "busy")
+		id, _ := reopen(w, "w9:p9")
+		if rows := list(t, w); len(rows) != 0 {
+			t.Errorf("at once: rows %+v", rows)
+		}
+		old.Since = old.Since.Add(-2 * time.Minute)
+		if rows := list(t, w); len(rows) != 1 || rows[0].Session.PaneID != id || rows[0].State != "exited" {
+			t.Errorf("after two minutes: rows %+v", rows)
+		}
+	})
 	t.Run("a session that is opened again only takes its number while claude starts", func(t *testing.T) {
 		w := newWorld(t)
 		id := ask(t, w, askFrom(mainPane))
@@ -81,7 +95,7 @@ func TestSessionService_List(t *testing.T) {
 		w := newWorld(t)
 		threeDays := 3 * 24 * time.Hour
 		at := func(id string, age time.Duration) func(*domain.Session) {
-			return func(s *domain.Session) { s.SessionID, s.ActiveAt = id, time.Now().Add(-age) }
+			return func(s *domain.Session) { s.SessionID, s.ClosedAt = id, time.Now().Add(-age) }
 		}
 		w.add("w9:p1", domain.Ask, at("a", threeDays-time.Minute))
 		w.add("w9:p2", domain.Ask, at("", 0))

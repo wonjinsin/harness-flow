@@ -7,9 +7,8 @@ import (
 )
 
 const (
-	keptFor    = 3 * 24 * time.Hour
-	activeStep = time.Minute
-	seatLimit  = 13
+	keptFor   = 3 * 24 * time.Hour
+	seatLimit = 13
 )
 
 type Kind string
@@ -75,8 +74,12 @@ const (
 	whyClosed      = "closed"
 )
 
-// aboutToWork is how long a session that was told something may take to start.
-const aboutToWork = 30 * time.Second
+const (
+	// aboutToWork is how long a session that was told something may take to start.
+	aboutToWork = 30 * time.Second
+	// comesUp is how long Claude may take to show up in a new pane.
+	comesUp = 2 * time.Minute
+)
 
 // IsReportable reports whether a session may say the phase. Working is what cos concludes, not what is said.
 func (p Phase) IsReportable() bool {
@@ -101,8 +104,9 @@ type Session struct {
 	Phase     Phase
 	Stage     Phase
 	SessionID string
-	ActiveAt  time.Time
-	Pulls     Pulls
+	// ClosedAt is when the session closed, or when its pane was found gone. It is zero until then.
+	ClosedAt time.Time
+	Pulls    Pulls
 	// Told holds the needs of its pull requests that the session heard. Nil means that nobody looked at them yet, and
 	// what is there at the first look is known already.
 	Told        map[string]bool
@@ -116,7 +120,7 @@ type Session struct {
 
 // NewSession makes a session that has not been given a pane yet.
 func NewSession(kind Kind, repo, title string, now time.Time) *Session {
-	return &Session{Kind: kind, Repo: repo, Title: OneLine(title), Phase: Working, ActiveAt: now}
+	return &Session{Kind: kind, Repo: repo, Title: OneLine(title), Phase: Working, Since: now}
 }
 
 func (s *Session) TakesSeat() bool { return kinds[s.Kind].takesSeat }
@@ -129,7 +133,9 @@ func (s *Session) Choose(choice Choice) Choice {
 
 func (s *Session) canResume(now time.Time) bool { return s.SessionID != "" && s.isRecent(now) }
 
-func (s *Session) isRecent(now time.Time) bool { return now.Sub(s.ActiveAt) < keptFor }
+func (s *Session) isRecent(now time.Time) bool {
+	return s.ClosedAt.IsZero() || now.Sub(s.ClosedAt) < keptFor
+}
 
 // Report keeps what the session says. A stage stays until the next one, whatever is said in between.
 func (s *Session) Report(phase Phase, note string) {
@@ -142,11 +148,12 @@ func (s *Session) Report(phase Phase, note string) {
 
 // Close keeps what it takes to resume the session. A nil pane is gone already, and so is what it could tell.
 func (s *Session) Close(pane *Pane, now time.Time) {
-	if pane == nil {
-		return
+	if pane != nil {
+		s.Meet(pane)
 	}
-	s.Meet(pane)
-	s.ActiveAt = now
+	if s.ClosedAt.IsZero() {
+		s.ClosedAt = now
+	}
 }
 
 // Meet keeps the ID of the conversation in the pane. It is not there yet right after Claude started.
@@ -161,9 +168,6 @@ func (s *Session) Observe(pane *Pane, now time.Time) {
 	state, why := s.judge(pane.Status, now)
 	s.enter(state, why, now)
 	s.Meet(pane)
-	if now.Sub(s.ActiveAt) >= activeStep {
-		s.ActiveAt = now
-	}
 }
 
 func (s *Session) enter(state, why string, now time.Time) {

@@ -71,15 +71,4 @@ func TestSession_Observe(t *testing.T) {
 			t.Errorf("session id = %q; want abc", s.SessionID)
 		}
 	})
-	t.Run("work of the user is active while it is open", func(t *testing.T) {
-		s := newSession(domain.Ask)
-		s.Observe(idle(), now.Add(59*time.Second))
-		if !s.ActiveAt.Equal(now) {
-			t.Errorf("active at %v after 59 seconds; want %v", s.ActiveAt, now)
-		}
-		s.Observe(idle(), now.Add(time.Minute))
-		if !s.ActiveAt.Equal(now.Add(time.Minute)) {
-			t.Errorf("active at %v after a minute", s.ActiveAt)
-		}
-	})
 }

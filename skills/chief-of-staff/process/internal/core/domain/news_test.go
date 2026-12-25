@@ -305,6 +305,7 @@ func TestLedger_pulls(t *testing.T) {
 		other.URL += "1"
 		l := ledger(ownerOf(domain.Work, pull()), ownerOf(domain.Ask, pull()), ownerOf(domain.Work, other),
 			newSession(domain.Ask))
+		l.Notice(open, now)
 		if got := l.PullsToAsk(open, now); strings.Join(got, " ") != pullURL+" "+other.URL {
 			t.Errorf("asks for %v", got)
 		}

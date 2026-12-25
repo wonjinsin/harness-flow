@@ -90,7 +90,7 @@ func TestSessionProvider_Load(t *testing.T) {
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if s := load(t, path).Find("w1:p2"); s == nil || s.Phase != domain.Working || !s.ActiveAt.IsZero() {
+		if s := load(t, path).Find("w1:p2"); s == nil || s.Phase != domain.Working || !s.ClosedAt.IsZero() {
 			t.Errorf("read %+v", s)
 		}
 	})
@@ -99,7 +99,7 @@ func TestSessionProvider_Load(t *testing.T) {
 func fullSession() *domain.Session {
 	return &domain.Session{
 		Kind: domain.Ask, Repo: "api", Folder: "/repos/api", Branch: "fix/a", Title: "왜 <b> & c", Note: "A or B?",
-		Phase: domain.Waiting, Stage: domain.Build, SessionID: "abc", ActiveAt: time.Unix(1000, 0),
+		Phase: domain.Waiting, Stage: domain.Build, SessionID: "abc", ClosedAt: time.Unix(1000, 0),
 		State: "waiting", Why: "comments", Since: time.Unix(900, 0),
 		Told: map[string]bool{"ci abc": true, "c1": true}, ToldAt: time.Unix(950, 0), Uncommitted: 2,
 		Pulls: domain.Pulls{

@@ -44,7 +44,7 @@ func (h *home) age(by time.Duration) {
 	}
 	check(h.t, json.Unmarshal(text, &ledger))
 	for _, session := range ledger.Sessions {
-		session["active"] = time.Now().Add(-by).Unix()
+		session["closed"] = time.Now().Add(-by).Unix()
 	}
 	text, err = json.Marshal(ledger)
 	check(h.t, err)

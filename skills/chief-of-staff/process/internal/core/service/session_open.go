@@ -43,15 +43,21 @@ func (s *SessionService) open(ctx context.Context, o opening, opened inport.Open
 	}
 	opened(session.PaneID, resumed)
 	if resumed != "" {
-		err = s.resume(ctx, session, o.choice)
-	} else if err = s.start(ctx, session, o.choice); err != nil {
+		if err := s.resume(ctx, session, o.choice); err != nil {
+			return notSent(session, err)
+		}
+	} else if err := s.start(ctx, session, o.choice); err != nil {
 		// The start may have failed because cos was interrupted. The pane has to go all the same.
-		err = s.takeBack(context.WithoutCancel(ctx), session, err)
+		return s.takeBack(context.WithoutCancel(ctx), session, err)
 	}
-	if err != nil {
-		return err
+	if err := s.terminal.Prompt(ctx, session.PaneID, o.request); err != nil {
+		return notSent(session, err)
 	}
-	return s.send(ctx, session, o.request)
+	return nil
+}
+
+func notSent(session *domain.Session, why error) error {
+	return apperror.Wrap(why, "not_sent", "%s is open, but the request was not sent", session.PaneID)
 }
 
 var errNoPane = apperror.Fail("no_pane", "run it in a herdr pane")
@@ -120,11 +126,4 @@ func (s *SessionService) takeBack(ctx context.Context, session *domain.Session, 
 		return err
 	}
 	return why
-}
-
-func (s *SessionService) send(ctx context.Context, session *domain.Session, request string) error {
-	if err := s.terminal.Prompt(ctx, session.PaneID, request); err != nil {
-		return apperror.Wrap(err, "not_sent", "%s is open, but the request was not sent", session.PaneID)
-	}
-	return nil
 }

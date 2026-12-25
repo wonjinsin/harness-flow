@@ -15,6 +15,13 @@ func workOn(branch, sessionID string) *domain.Session {
 	return s
 }
 
+// closedOn is a session that worked on the branch and closed now.
+func closedOn(branch, sessionID string) *domain.Session {
+	s := workOn(branch, sessionID)
+	s.ClosedAt = now
+	return s
+}
+
 func TestNewWorktree(t *testing.T) {
 	t.Parallel()
 	t.Run("a worktree lies in the repository under the name of its branch", func(t *testing.T) {
@@ -42,9 +49,9 @@ func TestLedger_WorkOn(t *testing.T) {
 	})
 	t.Run("the newest closed session of the branch goes on within three days", func(t *testing.T) {
 		l := &domain.Ledger{}
-		l.Add("w1:p3", workOn("fix", "old"))
-		l.Add("w1:p4", workOn("fix", "new"))
-		l.Add("w1:p5", workOn("fix", ""))
+		l.Add("w1:p3", closedOn("fix", "old"))
+		l.Add("w1:p4", closedOn("fix", "new"))
+		l.Add("w1:p5", closedOn("fix", ""))
 		if s, err := l.WorkOn("api", "fix", open, now.Add(threeDays-1)); err != nil || s == nil || s.SessionID != "new" {
 			t.Errorf("WorkOn() = %+v, %v", s, err)
 		}
@@ -60,7 +67,7 @@ func TestLedger_StaleWork(t *testing.T) {
 	t.Run("the worktree of a ticket goes three days after it closed", func(t *testing.T) {
 		l := &domain.Ledger{}
 		l.Add("w1:p2", workOn("open", "a"))
-		l.Add("w1:p3", workOn("closed", "b"))
+		l.Add("w1:p3", closedOn("closed", "b"))
 		l.Add("w1:p4", newSession(domain.Ask))
 		if got := l.StaleWork(domain.Panes{{ID: "w1:p2"}}, later); len(got) != 1 || got[0].Branch != "closed" {
 			t.Errorf("StaleWork() = %+v", got)
@@ -69,14 +76,22 @@ func TestLedger_StaleWork(t *testing.T) {
 			t.Errorf("before three days StaleWork() = %+v", got)
 		}
 	})
+	t.Run("a worktree that several closed sessions had is named once, by the newest", func(t *testing.T) {
+		l := &domain.Ledger{}
+		l.Add("w1:p2", closedOn("fix", "old"))
+		l.Add("w1:p3", closedOn("fix", "new"))
+		if got := l.StaleWork(domain.Panes{}, later); len(got) != 1 || got[0].SessionID != "new" {
+			t.Errorf("StaleWork() = %+v", got)
+		}
+	})
 	t.Run("a worktree that a newer session uses stays", func(t *testing.T) {
 		l := &domain.Ledger{}
-		l.Add("w1:p2", workOn("fix", "old"))
-		l.Add("w1:p3", workOn("fix", "new"))
+		l.Add("w1:p2", closedOn("fix", "old"))
+		l.Add("w1:p3", closedOn("fix", "new"))
 		if got := l.StaleWork(domain.Panes{{ID: "w1:p3"}}, later); len(got) != 0 {
 			t.Errorf("StaleWork() = %+v", got)
 		}
-		l.Find("w1:p3").ActiveAt = later
+		l.Find("w1:p3").ClosedAt = later
 		if got := l.StaleWork(domain.Panes{}, later); len(got) != 0 {
 			t.Errorf("StaleWork() = %+v", got)
 		}

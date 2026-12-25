@@ -81,6 +81,7 @@ func TestLedger_ReviewOf(t *testing.T) {
 		l.Add("w1:p7", reviewOf(pullURL, "first"))
 		l.Add("w1:p8", reviewOf(pullURL, "second"))
 		l.Add("w1:p9", reviewOf(pullURL+"1", "other"))
+		l.Notice(open, now)
 		got, err := l.ReviewOf(pullURL, open, now)
 		if err != nil || got == nil || got.SessionID != "second" {
 			t.Errorf("ReviewOf() = %+v, %v", got, err)

@@ -68,7 +68,7 @@ func (l *Ledger) WorkOn(repo, branch string, panes Panes, now time.Time) (*Sessi
 	return closed, nil
 }
 
-// StaleWork returns the sessions whose worktree can go: closed for three days, and no newer session uses it.
+// StaleWork returns the sessions whose worktree can go: closed for three days, and no newer session has it.
 func (l *Ledger) StaleWork(panes Panes, now time.Time) Sessions {
 	used := map[string]bool{}
 	for _, s := range l.Sessions {
@@ -77,9 +77,10 @@ func (l *Ledger) StaleWork(panes Panes, now time.Time) Sessions {
 		}
 	}
 	stale := Sessions{}
-	for _, s := range l.Sessions {
+	for _, s := range slices.Backward(l.Sessions) {
 		if s.HasWorktree() && !used[s.Folder] {
 			stale = append(stale, s)
+			used[s.Folder] = true
 		}
 	}
 	return stale

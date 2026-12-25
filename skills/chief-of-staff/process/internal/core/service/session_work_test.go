@@ -21,7 +21,7 @@ func work(w *world) (paneID, resumed string, err error) {
 
 func closedWork(w *world, age time.Duration) *domain.Session {
 	return w.add("w9:p9", domain.Work, func(s *domain.Session) {
-		s.Branch, s.Folder, s.SessionID, s.ActiveAt = "fix/login", fixFolder, "old", time.Now().Add(-age)
+		s.Branch, s.Folder, s.SessionID, s.ClosedAt = "fix/login", fixFolder, "old", time.Now().Add(-age)
 	})
 }
 
@@ -110,6 +110,18 @@ func TestSessionService_Work(t *testing.T) {
 		closedWork(w, time.Hour)
 		if id, _, err := work(w); err != nil || w.prompts[id] != "fix it" {
 			t.Errorf("told %q, %v", w.prompts[id], err)
+		}
+	})
+	t.Run("a resumed ticket that does not start says that it did not get the request", func(t *testing.T) {
+		for code, cause := range map[string]string{
+			"herdr_refused": "no answer; Claude may be asking how to resume: answer it in w1:p2",
+			"shell_busy":    "no answer; Claude is not running in w1:p2: close it and reopen it",
+		} {
+			w := newWorld(t)
+			closedWork(w, time.Hour)
+			w.refuses["start"] = apperror.Fail(code, "no answer")
+			_, _, err := work(w)
+			checkError(t, err, "not_sent", "w1:p2 is open, but the request was not sent: "+cause)
 		}
 	})
 	t.Run("after three days a new session takes over the worktree that stayed", func(t *testing.T) {

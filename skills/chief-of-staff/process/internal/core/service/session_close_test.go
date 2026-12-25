@@ -86,7 +86,7 @@ func TestSessionService_Reopen(t *testing.T) {
 	closed := func(t *testing.T) (*world, string) {
 		w := newWorld(t)
 		s := w.add("w9:p9", domain.Ask, func(s *domain.Session) {
-			s.SessionID, s.ActiveAt, s.Folder = "old", time.Now().Add(-time.Hour), "/repos/web"
+			s.SessionID, s.ClosedAt, s.Folder = "old", time.Now().Add(-time.Hour), "/repos/web"
 		})
 		return w, s.PaneID
 	}
@@ -104,7 +104,7 @@ func TestSessionService_Reopen(t *testing.T) {
 		w, old := closed(t)
 		id, _ := reopen(w, old)
 		s := w.ledger.Find(id)
-		if len(w.ledger.Sessions) != 1 || s == nil || time.Since(s.ActiveAt) > time.Minute {
+		if len(w.ledger.Sessions) != 1 || s == nil || !s.ClosedAt.IsZero() {
 			t.Errorf("remembered %+v", w.ledger.Sessions)
 		}
 	})
@@ -128,7 +128,7 @@ func TestSessionService_Reopen(t *testing.T) {
 		w, old := closed(t)
 		w.refuses["start"] = apperror.Fail("shell_busy", "busy")
 		_, err := reopen(w, old)
-		checkError(t, err, "shell_busy", "busy")
+		checkError(t, err, "shell_busy", "busy; Claude is not running in w1:p2: close it and reopen it")
 	})
 	t.Run("a session that is open is not opened again", func(t *testing.T) {
 		w := newWorld(t)

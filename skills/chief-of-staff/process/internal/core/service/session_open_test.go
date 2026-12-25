@@ -38,8 +38,8 @@ func TestSessionService_Ask(t *testing.T) {
 		if s == nil || s.Kind != domain.Ask || s.Repo != "api" || s.Title != "why now" || s.Folder != "/repos/api" {
 			t.Fatalf("remembered %+v", s)
 		}
-		if s.ActiveAt.Before(before) || w.prompts[id] != "why does it fail?" || w.started[id].Folder != "/repos/api" {
-			t.Errorf("active at %v, prompt %q, started %+v", s.ActiveAt, w.prompts[id], w.started[id])
+		if s.Since.Before(before) || w.prompts[id] != "why does it fail?" || w.started[id].Folder != "/repos/api" {
+			t.Errorf("since %v, prompt %q, started %+v", s.Since, w.prompts[id], w.started[id])
 		}
 	})
 	t.Run("an asked session is given its rules as a file not as text", func(t *testing.T) {

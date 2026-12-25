@@ -77,9 +77,10 @@ func TestLedger_Seat(t *testing.T) {
 	t.Run("reopen moves the entry and restarts its three days", func(t *testing.T) {
 		l := ledgerOf("w1:p2", "w1:p3")
 		moved := l.Find("w1:p2")
+		moved.ClosedAt = now
 		l.Seat("w1:p9", moved, now.Add(time.Hour))
 		if len(l.Sessions) != 2 || l.Find("w1:p2") != nil || l.Sessions[1] != moved || moved.PaneID != "w1:p9" ||
-			!moved.ActiveAt.Equal(now.Add(time.Hour)) {
+			!moved.ClosedAt.IsZero() {
 			t.Errorf("sessions %+v", l.Sessions)
 		}
 	})
@@ -91,15 +92,42 @@ func TestSession_Close(t *testing.T) {
 	t.Run("the id is kept and the three days start", func(t *testing.T) {
 		s := newSession(domain.Ask)
 		s.Close(&domain.Pane{SessionID: "abc"}, later)
-		if s.SessionID != "abc" || !s.ActiveAt.Equal(later) {
+		if s.SessionID != "abc" || !s.ClosedAt.Equal(later) {
 			t.Errorf("closed as %+v", s)
 		}
 	})
 	t.Run("a session whose pane is gone keeps its three days", func(t *testing.T) {
 		s := newSession(domain.Ask)
+		s.ClosedAt = now
 		s.Close(nil, later)
-		if !s.ActiveAt.Equal(now) {
-			t.Errorf("active at %v; want %v", s.ActiveAt, now)
+		if !s.ClosedAt.Equal(now) {
+			t.Errorf("closed at %v; want %v", s.ClosedAt, now)
+		}
+	})
+}
+
+func TestLedger_Notice(t *testing.T) {
+	t.Parallel()
+	later, open := now.Add(10*24*time.Hour), domain.Panes{{ID: "w1:p2"}}
+	t.Run("the three days start when a pane that the user closed is found gone", func(t *testing.T) {
+		l := &domain.Ledger{}
+		l.Add("w1:p2", workOn("fix", "abc"))
+		l.Notice(open, now)
+		l.Notice(domain.Panes{}, later)
+		l.Notice(domain.Panes{}, later.Add(time.Hour))
+		if s := l.Sessions[0]; !s.ClosedAt.Equal(later) {
+			t.Errorf("closed at %v; want %v", s.ClosedAt, later)
+		}
+		if stale := l.StaleWork(domain.Panes{}, later.Add(threeDays-1)); len(stale) != 0 {
+			t.Errorf("the worktree goes too early: %+v", stale)
+		}
+	})
+	t.Run("a pane that could not be closed is open again", func(t *testing.T) {
+		l := ledgerOf("w1:p2")
+		l.Sessions[0].Close(open[0], now)
+		l.Notice(open, later)
+		if s := l.Sessions[0]; !s.ClosedAt.IsZero() {
+			t.Errorf("closed at %v", s.ClosedAt)
 		}
 	})
 }

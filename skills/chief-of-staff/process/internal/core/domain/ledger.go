@@ -29,15 +29,27 @@ func (l *Ledger) Add(paneID string, session *Session) {
 	l.Sessions = append(l.Sessions, session)
 }
 
-// Seat gives the session a new pane. A session that is opened again moves there, and its three days start again.
+// Seat gives the session a new pane. A session that is opened again moves there and is closed no more.
 func (l *Ledger) Seat(paneID string, session *Session, now time.Time) {
 	l.Sessions = slices.DeleteFunc(l.Sessions, func(s *Session) bool { return s == session })
-	session.ActiveAt, session.State, session.Why = now, "", ""
+	session.ClosedAt, session.State, session.Why, session.Since = time.Time{}, "", "", now
 	l.Add(paneID, session)
 }
 
 func (l *Ledger) Remove(paneID string) {
 	l.Sessions = slices.DeleteFunc(l.Sessions, func(s *Session) bool { return s.PaneID == paneID })
+}
+
+// Notice takes in which panes are there. The user can close a pane without cos, so a session counts as closed from when
+// its pane is first found gone.
+func (l *Ledger) Notice(panes Panes, now time.Time) {
+	for _, s := range l.Sessions {
+		if panes.Find(s.PaneID) != nil {
+			s.ClosedAt = time.Time{}
+		} else {
+			s.Close(nil, now)
+		}
+	}
 }
 
 // Home returns the pane of the main session. A session that cos opened is not the main one: nil then.
@@ -163,6 +175,7 @@ type Rows []*Row
 // Observe takes in what the terminal shows and returns the board: open sessions by number, then the closed ones
 // that can be resumed. A pane without Claude only takes its number while Claude starts. Later, Claude has ended there.
 func (l *Ledger) Observe(panes Panes, seats Seats, now time.Time) Rows {
+	l.Notice(panes, now)
 	numbers := l.Numbers(seats)
 	open, closed := Rows{}, Rows{}
 	for _, s := range l.Sessions {
@@ -177,7 +190,7 @@ func (l *Ledger) Observe(panes Panes, seats Seats, now time.Time) Rows {
 		switch {
 		case pane.Agent != "":
 			s.Observe(pane, now)
-		case s.State != "":
+		case s.State != "" || now.Sub(s.Since) >= comesUp:
 			s.enter(stateExited, "", now)
 		default:
 			continue

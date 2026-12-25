@@ -27,7 +27,7 @@ type entry struct {
 	Phase   domain.Phase `json:"phase"`
 	Stage   domain.Phase `json:"stage,omitempty"`
 	Session string       `json:"session,omitempty"`
-	Active  int64        `json:"active,omitempty"`
+	Closed  int64        `json:"closed,omitempty"`
 	Pulls   pulls        `json:"pulls,omitempty"`
 	// Told is null in a session whose pull requests nobody looked at, and [] when it was told nothing.
 	Told        []string `json:"told,omitzero"`
@@ -54,7 +54,7 @@ func encode(ledger *domain.Ledger) ([]byte, error) {
 			Phase:       s.Phase,
 			Stage:       s.Stage,
 			Session:     s.SessionID,
-			Active:      seconds(s.ActiveAt),
+			Closed:      seconds(s.ClosedAt),
 			Pulls:       newPulls(s.Pulls),
 			Told:        idsOf(s.Told),
 			ToldAt:      seconds(s.ToldAt),
@@ -89,7 +89,7 @@ func decode(text []byte) (*domain.Ledger, error) {
 			Phase:       e.Phase,
 			Stage:       e.Stage,
 			SessionID:   e.Session,
-			ActiveAt:    moment(e.Active),
+			ClosedAt:    moment(e.Closed),
 			Pulls:       e.Pulls.toDomain(),
 			Told:        setOf(e.Told),
 			ToldAt:      moment(e.ToldAt),

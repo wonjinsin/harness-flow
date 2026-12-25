@@ -76,8 +76,12 @@ func (s *SessionService) Reopen(ctx context.Context, cmd command.ReopenCommand, 
 // resume starts the conversation again. When it does not start the pane stays: Claude may be asking there.
 func (s *SessionService) resume(ctx context.Context, session *domain.Session, choice domain.Choice) error {
 	err := s.start(ctx, session, choice)
-	if err == nil || apperror.Has(err, outport.ShellBusy) {
-		return err
+	if err == nil {
+		return nil
+	}
+	if apperror.Has(err, outport.ShellBusy) {
+		return apperror.Fail(outport.ShellBusy, "%s; Claude is not running in %s: close it and reopen it", err,
+			session.PaneID)
 	}
 	return apperror.Fail("not_resumed", "%s; Claude may be asking how to resume: answer it in %s", err, session.PaneID)
 }
