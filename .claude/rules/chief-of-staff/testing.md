@@ -17,8 +17,7 @@ paths:
 - A test never touches the real herdr, GitHub or `~/.local/state/cos`. The home folder, `PATH` and
   the repositories of a test are its own.
 - One `TestXxx` per function, one `t.Run` per behavior. The name of a subtest is the behavior in
-  one plain sentence: `a new session whose claude does not start leaves no pane`. The sentences of
-  the behavior list are used as they are, so that a missing one can be searched for.
+  one plain sentence: `a new session whose claude does not start leaves no pane`.
 - Check what is left behind: the ledger, the panes, what a session was told. Not how often a
   method was called.
 - A failure case checks the code with `apperror.Has`, and the line where the user acts on it.

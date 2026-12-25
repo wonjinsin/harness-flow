@@ -27,7 +27,8 @@ herdr panes, remembers them, and asks GitHub about their pull requests. These ru
 | Pull requests | `internal/adapter/out/pulls/github/` | `PullProvider` |
 | The start of the main Claude | `internal/adapter/out/console/claude/` | `Console` |
 | What sessions are told | `internal/adapter/out/rules/textfile/text/*.md` | `RuleProvider` |
-| Mechanics without policy | `internal/pkg/{apperror,program,wholefile}/` | |
+| What the main session is told | `internal/adapter/out/console/claude/text/main.md` | |
+| Mechanics without policy | `internal/pkg/*/`: one small package for each | |
 | The built program end to end | `test/integration/` | |
 
 ## What to read

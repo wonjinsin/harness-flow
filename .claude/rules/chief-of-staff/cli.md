@@ -50,5 +50,7 @@ Repository names and pull request links are matched whole, never searched for in
 
 ## Config
 
-`config.Load` is the only reader of the environment besides `main`. The binary finds the skill and
-the mod from its own real path, so installing means linking to `bin/cos`, never copying it.
+`config.Load` is the only place that reads what the environment tells `cos`. An adapter that starts
+a program hands the environment on; `console/claude` adds the layout unless the user chose one.
+The binary finds the skill and the mod from its own real path, so installing means linking to
+`bin/cos`, never copying it.

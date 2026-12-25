@@ -8,7 +8,9 @@ paths:
 
 ## Programs
 
-Every call goes through `internal/pkg/program`: a list of arguments, a limit, never a shell.
+Every call goes through `internal/pkg/program`: a list of arguments, a limit, never a shell. Two
+adapters need more than that: `console/claude` has to hold the terminal itself, and
+`terminal/herdr/socket.go` asks over the socket for what the herdr program cannot do.
 
 ```go
 call := program.Call{Args: []string{"herdr", "pane", "close", paneID}, Limit: limit}
@@ -34,6 +36,13 @@ ended, err := program.Run(ctx, call)
   mapper to domain. Read only the fields that are used.
 - An answer that cannot be read is a failure. It never becomes an empty list.
 - Tell failures apart by code (`agent_pane_busy`), never by their text.
+
+## Worktrees
+
+- A worktree is ours when `made-by-cos` is in the folder that git keeps about it (`IsOurs`). The path
+  and the branch prove nothing: someone can make another one in the same place.
+- Whether a failed `git worktree add` left something of ours is not in its exit code. Make one only
+  under the lock on the repository folder, and only where nothing is.
 
 ## The ledger file
 

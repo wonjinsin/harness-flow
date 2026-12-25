@@ -22,7 +22,8 @@ pull request can be merged, what is news. It is pure, so each rule is tested wit
 
 - What can be asked again is not stored: numbers, seats, steps.
 - What differs between the kinds of session is in the `kinds` table of `session.go`. Never write
-  `if s.Kind == Review` elsewhere: add a column.
+  `if s.Kind == Review` elsewhere: add a column. Looking for the sessions of one kind, as
+  `ReviewOf` does, is no difference between them.
 
 ```go
 var kinds = map[Kind]struct {
@@ -42,8 +43,10 @@ Each unknown has its own value, and the safe side is the one that says less:
   them up makes every old comment news.
 - A conflict is unknown until GitHub has worked it out. It is then neither shown as none nor a
   reason to merge.
-- A state of the checks that cos has never seen is a failure.
-- A pull request that could not be read keeps what was known of it.
+- A state of the checks that cos has never seen is a failure. Checks that GitHub refuses to tell are
+  `ChecksUnknown`, not none.
+- A pull request that could not be read, or only in part, keeps what was known of it.
+- A session closed at an unknown time, as the user closed its pane, counts from when that is seen.
 
 A lookup that may find nothing says so where it is declared: `Find returns ...; nil means ...`.
 

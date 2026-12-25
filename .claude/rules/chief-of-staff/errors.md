@@ -24,8 +24,9 @@ return apperror.Wrap(err, "not_sent", "%s is open, but the request was not sent"
 - Domain and service create refusals with `Fail`. An adapter reports what the outside said and
   does not judge it.
 - The command line turns an error into exit 1, `errUsage` into exit 2. Nothing else exits.
-- Handle an error or return it. `_ =` is for closing what was only read, and for cleaning up after
-  a failure that is itself returned: a temporary file, a worktree that was only half made.
+- Handle an error or return it. `_ =` is for closing what was only read, for a try whose failure
+  the next step reports, and for cleaning up after a failure that is itself returned: a temporary
+  file, a worktree that was only half made.
 
 Wrong, as the user is told neither what is left nor what to do:
 
