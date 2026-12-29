@@ -290,3 +290,28 @@ func TestCheckouts_RemoveWorktree(t *testing.T) {
 		}
 	})
 }
+
+func TestCheckouts_Locate(t *testing.T) {
+	t.Parallel()
+	_, repo := clone(t)
+	worktree := repo + "/.worktrees/fix"
+	run(t, repo, "worktree", "add", "-q", worktree)
+	outside, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{repo + "/docs", worktree + "/docs", outside + "/notes"} {
+		if err := os.Mkdir(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for folder, want := range map[string][2]string{
+		repo + "/docs":     {"api", repo},
+		worktree + "/docs": {"api", worktree},
+		outside + "/notes": {"notes", outside + "/notes"},
+	} {
+		if name, top := newCheckouts(repo).Locate(ctx, folder); name != want[0] || top != want[1] {
+			t.Errorf("Locate(%s) = %s, %s; want %v", folder, name, top, want)
+		}
+	}
+}

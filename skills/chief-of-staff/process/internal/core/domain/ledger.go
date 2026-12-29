@@ -11,6 +11,8 @@ import (
 // Ledger is every session that cos remembers, in the order they were opened.
 type Ledger struct {
 	Sessions Sessions
+	// MainPane is where the main session last looked at the board; it is empty until one did.
+	MainPane string
 }
 
 // Find returns the session of the pane; nil means that cos did not open the pane.
@@ -94,6 +96,9 @@ func (l *Ledger) Closed(paneID string, panes Panes) (*Session, error) {
 	s := l.Find(paneID)
 	if s != nil && panes.Find(paneID) != nil {
 		return nil, apperror.Fail("still_open", "%s is still open", paneID)
+	}
+	if s != nil && s.isGuest() {
+		return nil, notOurs(paneID)
 	}
 	if s == nil || s.SessionID == "" {
 		return nil, apperror.Fail("no_saved_session", "no saved session for %s", paneID)

@@ -54,7 +54,7 @@ func (r *SessionRepository) Update(ctx context.Context, change func(*domain.Ledg
 	if err != nil {
 		return apperror.Wrap(err, "ledger_not_encoded", "cannot write %s", r.path)
 	}
-	if bytes.Equal(after, before) || before == nil && len(ledger.Sessions) == 0 {
+	if bytes.Equal(after, before) || before == nil && len(ledger.Sessions) == 0 && ledger.MainPane == "" {
 		return nil
 	}
 	return wholefile.Replace(r.path, string(after))

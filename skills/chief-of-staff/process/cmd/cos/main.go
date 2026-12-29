@@ -45,6 +45,7 @@ func run() int {
 	return cli.New(cli.Dependencies{
 		Sessions: sessions,
 		Caller:   cfg.Caller,
+		IsMain:   cfg.IsMain,
 		Stdout:   os.Stdout,
 		Stderr:   os.Stderr,
 	}).Run(ctx, os.Args[1:])

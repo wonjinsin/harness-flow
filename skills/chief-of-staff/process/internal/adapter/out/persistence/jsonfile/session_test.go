@@ -59,6 +59,16 @@ func TestSessionProvider_Load(t *testing.T) {
 			t.Errorf("came back as\n%+v; want\n%+v", got, want)
 		}
 	})
+	t.Run("the pane of the main session comes back", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "ledger.json")
+		update(t, path, func(l *domain.Ledger) error {
+			l.MainPane = "w1:p1"
+			return nil
+		})
+		if got := load(t, path).MainPane; got != "w1:p1" {
+			t.Errorf("main pane %q", got)
+		}
+	})
 	t.Run("nothing told is not the same as nobody looked", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "ledger.json")
 		for id, told := range map[string]map[string]bool{"w1:p2": nil, "w1:p3": {}} {

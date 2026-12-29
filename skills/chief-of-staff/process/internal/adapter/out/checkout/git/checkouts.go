@@ -50,6 +50,17 @@ func (c *Checkouts) FindOwn(ctx context.Context) (string, error) {
 	return mainCheckout(ctx, c.toolFolder)
 }
 
+func (c *Checkouts) Locate(ctx context.Context, folder string) (repo, top string) {
+	main, err := mainCheckout(ctx, folder)
+	if err == nil {
+		top, err = run(ctx, folder, "rev-parse", "--show-toplevel")
+	}
+	if err != nil {
+		return filepath.Base(folder), folder
+	}
+	return filepath.Base(main), top
+}
+
 // mainCheckout returns the main checkout of the repository that holds the folder.
 func mainCheckout(ctx context.Context, folder string) (string, error) {
 	shared, err := run(ctx, folder, "rev-parse", "--path-format=absolute", "--git-common-dir")

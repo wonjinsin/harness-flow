@@ -29,6 +29,8 @@ type Pane struct {
 	Agent       string
 	Status      PaneStatus
 	SessionID   string
+	Title       string
+	Folder      string
 	Emoji       string
 	Rect        Rect
 }

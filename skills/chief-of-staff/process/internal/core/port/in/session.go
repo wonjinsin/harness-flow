@@ -21,6 +21,9 @@ type SessionUseCase interface {
 	Ask(ctx context.Context, cmd command.AskCommand, opened Opened) error
 	Work(ctx context.Context, cmd command.WorkCommand, opened Opened) error
 	Review(ctx context.Context, cmd command.ReviewCommand, opened Opened) error
+	// Add puts a session that cos did not open on the board, and Remove takes it off. Neither touches its pane.
+	Add(ctx context.Context, cmd command.AddCommand) error
+	Remove(ctx context.Context, cmd command.RemoveCommand) error
 	Close(ctx context.Context, cmd command.CloseCommand, closed Closed) error
 	Reopen(ctx context.Context, cmd command.ReopenCommand, opened Opened) error
 	Focus(ctx context.Context, cmd command.FocusCommand) error
@@ -35,5 +38,8 @@ type SessionUseCase interface {
 	// Check asks GitHub about the pull requests of the sessions. It returns what open sessions have not heard yet, and
 	// the closed ones that got a comment.
 	Check(ctx context.Context) (news, late domain.NewsList, err error)
-	List(ctx context.Context, caller string) (domain.Rows, error)
+	// List returns the board. IsMain says that the caller is the main session, which is remembered.
+	List(ctx context.Context, caller string, isMain bool) (domain.Rows, error)
+	// Others returns the panes of the sessions that can be added.
+	Others(ctx context.Context) (domain.Panes, error)
 }

@@ -213,9 +213,11 @@ const (
 	NeedsFix    NeedKind = "ci"
 	NeedsRebase NeedKind = "conflict"
 	NeedsMerge  NeedKind = "ready"
+	// NeedsReport is about no pull request: an added session was not started with the rules that say how to report.
+	NeedsReport NeedKind = "report"
 )
 
-// Need is one thing about a pull request that its session has to hear once. The ID changes when it is another one.
+// Need is one thing that a session has to hear once. The ID changes when it is another one.
 type Need struct {
 	ID   string
 	Kind NeedKind

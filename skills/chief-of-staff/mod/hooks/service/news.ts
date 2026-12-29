@@ -33,11 +33,11 @@ function tagIn(workers: Worker[], pane: string): string {
 /** cos goes on naming the news until it is marked as told, so that comes last: twice is better than never. */
 async function tell($: EngineInterface, news: News, tag: string): Promise<void> {
   const isDelivered = await send($, news)
-  const what = `${tag} ${nameOf(news.url)} ${labelOf(news)}`
+  const what = [tag, nameOf(news.url), labelOf(news)].filter(Boolean).join(' ')
   $.ui.log(
     isDelivered
       ? `${what} → 세션에 전달했어요.`
-      : `${what} → 세션에 전달하지 못했어요. 직접 확인해주세요. ${news.url}`,
+      : `${what} → 세션에 전달하지 못했어요. 직접 확인해주세요. ${news.url}`.trimEnd(),
   )
   await markTold($, news.pane, news.needs.map(need => need.id))
 }

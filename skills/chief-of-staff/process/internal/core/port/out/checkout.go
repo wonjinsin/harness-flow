@@ -12,6 +12,9 @@ type Checkouts interface {
 	Find(ctx context.Context, repo string) (string, error)
 	// FindOwn returns the main checkout of the repository that cos itself is in.
 	FindOwn(ctx context.Context) (string, error)
+	// Locate returns the name of the repository that holds the folder, and the top of that checkout. A folder that is in
+	// no repository stands for itself.
+	Locate(ctx context.Context, folder string) (repo, top string)
 	HasCheckout(ctx context.Context, folder string) bool
 	// IsOurs reports whether cos made the worktree that is in the folder now, and nobody made it anew since.
 	IsOurs(ctx context.Context, folder string) (bool, error)

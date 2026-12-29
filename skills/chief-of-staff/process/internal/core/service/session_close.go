@@ -13,12 +13,16 @@ import (
 )
 
 func (s *SessionService) Close(ctx context.Context, cmd command.CloseCommand, closed inport.Closed) error {
-	ids, panes, err := s.resolve(ctx, cmd.Caller, cmd.Targets)
+	ledger, screen, err := s.current(ctx)
+	if err != nil {
+		return err
+	}
+	ids, err := ledger.ResolveOurs(cmd.Targets, ledger.Seats(screen, cmd.Caller))
 	if err != nil {
 		return err
 	}
 	for i, id := range ids {
-		if err := s.closeOne(ctx, id, panes.Find(id)); err != nil {
+		if err := s.closeOne(ctx, id, screen.Panes.Find(id)); err != nil {
 			return apperror.Fail("still_open", "%s; still open: %s", err, strings.Join(ids[i:], " "))
 		}
 		closed(id)
@@ -40,15 +44,17 @@ func (s *SessionService) closeOne(ctx context.Context, paneID string, pane *doma
 	return s.terminal.ClosePane(ctx, paneID)
 }
 
-// resolve turns numbers of the board and pane IDs into pane IDs, with the panes as they are now.
-func (s *SessionService) resolve(ctx context.Context, caller string,
-	targets []string) ([]string, domain.Panes, error) {
+// resolve turns a number of the board or a pane ID into a pane ID.
+func (s *SessionService) resolve(ctx context.Context, caller, target string) (string, error) {
 	ledger, screen, err := s.current(ctx)
 	if err != nil {
-		return nil, nil, err
+		return "", err
 	}
-	ids, err := ledger.Resolve(targets, ledger.Seats(screen, caller))
-	return ids, screen.Panes, err
+	ids, err := ledger.Resolve([]string{target}, ledger.Seats(screen, caller))
+	if err != nil {
+		return "", err
+	}
+	return ids[0], nil
 }
 
 func (s *SessionService) Reopen(ctx context.Context, cmd command.ReopenCommand, opened inport.Opened) error {
@@ -87,7 +93,7 @@ func (s *SessionService) resume(ctx context.Context, session *domain.Session, ch
 }
 
 func (s *SessionService) Focus(ctx context.Context, cmd command.FocusCommand) error {
-	ids, _, err := s.resolve(ctx, cmd.Caller, []string{cmd.Target})
+	paneID, err := s.resolve(ctx, cmd.Caller, cmd.Target)
 	if err != nil {
 		return err
 	}
@@ -96,5 +102,5 @@ func (s *SessionService) Focus(ctx context.Context, cmd command.FocusCommand) er
 			return err
 		}
 	}
-	return s.terminal.Focus(ctx, ids[0])
+	return s.terminal.Focus(ctx, paneID)
 }

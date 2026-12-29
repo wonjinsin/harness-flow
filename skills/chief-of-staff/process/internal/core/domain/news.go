@@ -59,7 +59,7 @@ func (s *Session) needs(now time.Time) Needs {
 	return needs
 }
 
-// News is what a session has not heard yet about one pull request.
+// News is what a session has not heard yet, about one pull request or, without a URL, about itself.
 type News struct {
 	PaneID    string
 	SessionID string
@@ -71,6 +71,10 @@ type NewsList []*News
 
 // News stays until it was told. The comments of a reviewer who may still be writing wait.
 func (s *Session) News(now time.Time) NewsList {
+	if s.isGuest() && s.ToldAt.IsZero() {
+		needs := Needs{{ID: string(NeedsReport), Kind: NeedsReport}}
+		return NewsList{{PaneID: s.PaneID, SessionID: s.SessionID, Needs: needs}}
+	}
 	if !kinds[s.Kind].ownsPulls || s.Told == nil {
 		return nil
 	}

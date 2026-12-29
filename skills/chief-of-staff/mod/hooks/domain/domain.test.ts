@@ -130,6 +130,13 @@ describe('turns', () => {
     expect(named('sleeping')).toBe('mine: sleeping')
   })
 
+  test('an added session is told apart where cos can do less for it', () => {
+    const named = (state: string) => turnOf({ state, why: '', kind: 'added' })
+    expect(named('waiting').label).toBe('결정해 주세요')
+    expect(named('exited').hint).toBe('그 pane에서 claude --resume으로 이어 가요')
+    expect([named('done').group, named('done').label]).toEqual(['over', '끝났어요'])
+  })
+
   test('in my turn a tool question comes first, then a merge, then the rest, then a stopped session', () => {
     const states = ['idle', 'waiting', 'ready', 'blocked', 'working', 'waiting']
     const sections = sectionsOf(states.map((state, i) => workerOf({ state, number: i + 1, pane: `p${i + 1}` })))
@@ -147,6 +154,23 @@ describe('needs', () => {
 
   test('an approval that can be merged is told with a fixed sentence', () => {
     expect(messageOf({ url: URL, needs: [{ kind: 'ready' }] })).toBe(`Pull request ${URL} can be merged.`)
+  })
+})
+
+describe('added sessions', () => {
+  test('an added session is told how to report in fixed words', () => {
+    const news = { url: '', needs: [{ kind: 'report' }] }
+    expect(messageOf(news)).toMatch('cos status waiting "<')
+    expect(messageOf(news)).not.toMatch('Pull request')
+    expect(labelOf(news)).toBe('보고 방법')
+  })
+
+  test('closing is never offered for a session that cos did not open', () => {
+    for (const state of ['done', 'waiting', 'idle']) {
+      const added = workerOf({ kind: 'added', state })
+      const { looks } = reportOf([added], undefined, 0)
+      expect(reportOf([added], looks, 6000 * MINUTE).lines).toEqual([])
+    }
   })
 })
 

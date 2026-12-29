@@ -21,6 +21,8 @@ const (
 	Ask    Kind = "ask"
 	Work   Kind = "work"
 	Review Kind = "review"
+	// Added is a session that the user opened without cos and put on the board.
+	Added Kind = "added"
 )
 
 // Everything that differs between the kinds is in this table.
@@ -36,11 +38,14 @@ var kinds = map[Kind]struct {
 	endsWithPull bool
 	// remindsWhenDone makes a report of done tell the session what to do before its last message.
 	remindsWhenDone bool
-	choice          Choice
+	// isGuest means that cos did not open the session: it is followed and never closed or opened again.
+	isGuest bool
+	choice  Choice
 }{
 	Ask:    {takesSeat: true, ownsPulls: true, remindsWhenDone: true},
 	Work:   {ownsPulls: true, hearsOldComments: true, mergeAnswers: true},
 	Review: {takesSeat: true, endsWithPull: true, choice: Choice{Model: "opus", Effort: "xhigh"}},
+	Added:  {isGuest: true},
 }
 
 func (k Kind) RemindsWhenDone() bool { return kinds[k].remindsWhenDone }
@@ -140,7 +145,7 @@ func (s *Session) Choose(choice Choice) Choice {
 
 // canResume counts from the last change of the state too: a pane can be found gone long after it was.
 func (s *Session) canResume(now time.Time) bool {
-	return s.SessionID != "" && s.isRecent(now) && now.Sub(s.Since) < recalledFor
+	return !s.isGuest() && s.SessionID != "" && s.isRecent(now) && now.Sub(s.Since) < recalledFor
 }
 
 func (s *Session) isRecent(now time.Time) bool {

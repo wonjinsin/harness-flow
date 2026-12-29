@@ -144,6 +144,13 @@ func (w *world) Find(_ context.Context, repo string) (string, error) {
 
 func (w *world) FindOwn(context.Context) (string, error) { return "/repos/tool", nil }
 
+func (w *world) Locate(_ context.Context, folder string) (repo, top string) {
+	if w.isLocked {
+		w.t.Error("git is asked under the ledger lock")
+	}
+	return "repo of " + folder, "top of " + folder
+}
+
 func (w *world) HasCheckout(_ context.Context, folder string) bool { return w.checkouts[folder] != "" }
 
 func (w *world) IsOurs(ctx context.Context, folder string) (bool, error) {

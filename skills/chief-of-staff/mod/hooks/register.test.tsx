@@ -388,6 +388,17 @@ describe('news', () => {
     expect(world.sent.map(one => one.to)).toEqual(['abc', 'xyz'])
   })
 
+  test('an added session is told how to report and is marked as told', async ($, on) => {
+    const added = { ...ASK, kind: 'added', pane: 'w1:p20', session: 'mine', emoji: '' }
+    const report = { pane: 'w1:p20', session: 'mine', url: '', needs: [{ id: 'report', kind: 'report' }] }
+    const world = worldOf(on, { list: [added], check: { news: [report], late: [] } })
+    await world.start($)
+    expect(world.sent[0]?.to).toBe('mine')
+    expect(world.sent[0]?.text).toMatch('cos status done')
+    expect(world.lines[0]).toBe('[2 w1:p20] 보고 방법 → 세션에 전달했어요.')
+    expect(toldOf(world.ran).slice(0, 1)).toEqual(['told w1:p20 report'])
+  })
+
   test('a late comment opens its closed ticket again, once', async ($, on) => {
     const world = worldOf(on, { list: LIST, check: { news: [], late: CHECK.late } })
     await world.start($)

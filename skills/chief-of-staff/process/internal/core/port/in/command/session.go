@@ -37,6 +37,18 @@ type ReviewCommand struct {
 	Choice domain.Choice
 }
 
+// AddCommand puts the session that the user opened in a pane on the board. Without a title it keeps its own.
+type AddCommand struct {
+	PaneID string
+	Title  string
+}
+
+// RemoveCommand takes an added session off the board. The target is a number of the board or a pane.
+type RemoveCommand struct {
+	Caller string
+	Target string
+}
+
 // CloseCommand closes sessions. A target is a number of the board or a pane.
 type CloseCommand struct {
 	Caller  string

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"cos/internal/core/domain"
 	"cos/internal/core/port/in/command"
+	"cos/internal/pkg/oneline"
 )
 
 const (
@@ -85,6 +87,28 @@ func (c *CLI) sayOpened(paneID, resumed string) {
 		paneID += " (resumed " + resumed + ")"
 	}
 	c.say(paneID)
+}
+
+func (c *CLI) add(ctx context.Context, args []string) error {
+	if len(args) != 1 && len(args) != 2 {
+		return errUsage
+	}
+	cmd := command.AddCommand{PaneID: args[0]}
+	if len(args) == 2 {
+		cmd.Title = args[1]
+	}
+	if err := c.sessions.Add(ctx, cmd); err != nil {
+		return err
+	}
+	c.say(cmd.PaneID)
+	return nil
+}
+
+func (c *CLI) remove(ctx context.Context, args []string) error {
+	if len(args) != 1 {
+		return errUsage
+	}
+	return c.sessions.Remove(ctx, command.RemoveCommand{Caller: c.caller, Target: args[0]})
 }
 
 func (c *CLI) close(ctx context.Context, args []string) error {
@@ -169,11 +193,14 @@ func (c *CLI) told(ctx context.Context, args []string) error {
 }
 
 func (c *CLI) list(ctx context.Context, args []string) error {
+	if slices.Equal(args, []string{"--others"}) {
+		return c.listOthers(ctx)
+	}
 	isJSON := slices.Equal(args, []string{"--json"})
 	if len(args) > 0 && !isJSON {
 		return errUsage
 	}
-	rows, err := c.sessions.List(ctx, c.caller)
+	rows, err := c.sessions.List(ctx, c.caller, c.isMain)
 	if err != nil {
 		return err
 	}
@@ -182,6 +209,18 @@ func (c *CLI) list(ctx context.Context, args []string) error {
 	}
 	for _, row := range rows {
 		c.say(strings.Join(columns(row), "\t"))
+	}
+	return nil
+}
+
+func (c *CLI) listOthers(ctx context.Context) error {
+	others, err := c.sessions.Others(ctx)
+	if err != nil {
+		return err
+	}
+	for _, pane := range others {
+		status := cmp.Or(string(pane.Status), "idle")
+		c.say(strings.Join([]string{pane.ID, status, pane.Folder, oneline.Of(pane.Title), pane.SessionID}, "\t"))
 	}
 	return nil
 }
