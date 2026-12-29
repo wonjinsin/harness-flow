@@ -67,5 +67,6 @@ herdr panes, remembers them, and asks GitHub about their pull requests. These ru
 
 - `cos` runs without asking the user. It never gets a command that pushes, opens, comments on,
   approves or merges a pull request.
-- It touches only the panes, tabs and worktrees that it made, and never forces a removal.
+- It touches only the panes, tabs and worktrees that it made, and never forces a removal. A session
+  that the user added with `cos add` is followed and gone to, never closed or opened again.
 - What it cannot read is unknown, and unknown is never "no": [domain.md](domain.md).

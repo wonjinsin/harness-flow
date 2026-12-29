@@ -400,7 +400,7 @@ Project-local (`<project>/.claude/settings.json`) — use `$CLAUDE_PROJECT_DIR`,
 
 **Working with several sessions (Claude Code only)**
 
-- **chief-of-staff** — hands work to other Claude sessions with the `cos` program in this folder, which opens them in [herdr](https://herdr.dev) panes. `cos main` opens the session that sorts requests, with a status board beside it that shows whose turn each session is and brings pull request news to it. Needs herdr, `gh`, git, and Go to build: `make -C skills/chief-of-staff/process build`, then link `skills/chief-of-staff/process/bin/cos` into your PATH (a copy does not work)
+- **chief-of-staff** — hands work to other Claude sessions with the `cos` program in this folder, which opens them in [herdr](https://herdr.dev) panes. `cos main` opens the session that sorts requests, with a status board beside it that shows whose turn each session is and brings pull request news to it. `cos add` puts a session that you opened yourself on that board. Needs herdr, `gh`, git, and Go to build: `make -C skills/chief-of-staff/process build`, then link `skills/chief-of-staff/process/bin/cos` into your PATH (a copy does not work)
 
 **Meta**
 
