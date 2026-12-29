@@ -26,4 +26,6 @@ type Terminal interface {
 type RuleProvider interface {
 	// Path returns a file with the rules: they are too long to type into a shell.
 	Path(ctx context.Context, kind domain.Kind) (string, error)
+	// Text returns the rules themselves, for a session that runs already.
+	Text(ctx context.Context, kind domain.Kind) (string, error)
 }

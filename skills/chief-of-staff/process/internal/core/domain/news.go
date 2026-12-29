@@ -59,15 +59,25 @@ func (s *Session) needs(now time.Time) Needs {
 	return needs
 }
 
-// News is what a session has not heard yet, about one pull request or, without a URL, about itself.
+// News is what a session has not heard yet, about one pull request or, without a URL, about itself. Text is what cos
+// says about itself; the words about a pull request are the board's.
 type News struct {
 	PaneID    string
 	SessionID string
 	URL       string
+	Text      string
 	Needs     Needs
 }
 
 type NewsList []*News
+
+// Checkup is what one check brings: the news of the open sessions, and the closed ones that got a comment. Failure says
+// why GitHub did not answer. What needs no GitHub is there all the same.
+type Checkup struct {
+	News    NewsList
+	Late    NewsList
+	Failure error
+}
 
 // News stays until it was told. The comments of a reviewer who may still be writing wait.
 func (s *Session) News(now time.Time) NewsList {
@@ -140,17 +150,14 @@ func (l *Ledger) PullsToAsk(panes Panes, now time.Time) []string {
 	return urls
 }
 
-// News returns what the open sessions have not heard yet. A session whose ID is not known cannot be told.
+// News returns what the open sessions have not heard yet about their pull requests. A session whose ID is not known
+// cannot be told.
 func (l *Ledger) News(panes Panes, now time.Time) NewsList {
 	news := NewsList{}
 	for _, s := range l.Sessions {
-		if panes.Find(s.PaneID) == nil || s.SessionID == "" {
-			continue
+		if panes.Find(s.PaneID) != nil && s.SessionID != "" {
+			news = append(news, s.News(now)...)
 		}
-		if !s.knowsHowToReport() {
-			news = append(news, &News{PaneID: s.PaneID, SessionID: s.SessionID, Needs: Needs{s.reportNeed()}})
-		}
-		news = append(news, s.News(now)...)
 	}
 	return news
 }

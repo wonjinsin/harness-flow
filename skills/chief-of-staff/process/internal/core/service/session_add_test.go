@@ -64,7 +64,7 @@ func TestSessionService_Add(t *testing.T) {
 		_ = addPane(w, userPane, "")
 		check := func(want string) {
 			t.Helper()
-			if _, _, err := w.service().Check(ctx); err != nil || w.ledger.Find(userPane).Repo != want {
+			if _, err := w.service().Check(ctx); err != nil || w.ledger.Find(userPane).Repo != want {
 				t.Errorf("Check() = %v; it is in %s, want %s", err, w.ledger.Find(userPane).Repo, want)
 			}
 		}
@@ -103,7 +103,7 @@ func TestSessionService_Remove(t *testing.T) {
 	t.Run("an added session goes off the board and stays open", func(t *testing.T) {
 		w := withUserPane(t)
 		_ = addPane(w, userPane, "")
-		err := w.service().Remove(context.Background(), command.RemoveCommand{Caller: mainPane, Target: "1"})
+		err := w.service().Remove(context.Background(), command.RemoveCommand{Target: "1"})
 		if err != nil || len(w.ledger.Sessions) != 0 || w.tabOf(userPane) == nil {
 			t.Errorf("Remove() = %v; left %v", err, w.ledger.Sessions)
 		}

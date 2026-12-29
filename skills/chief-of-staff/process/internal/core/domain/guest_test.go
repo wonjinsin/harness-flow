@@ -58,6 +58,15 @@ func TestNewAdded(t *testing.T) {
 			t.Errorf("title %q", got)
 		}
 	})
+	t.Run("after claude ended the terminal names something else", func(t *testing.T) {
+		l, pane := &domain.Ledger{}, &domain.Pane{ID: "w1:p6", Agent: "claude", SessionID: "abc", Title: "탭 닫기"}
+		l.Add(pane.ID, domain.NewAdded(pane, "ovis", "", now))
+		l.Observe(domain.Panes{pane}, domain.Seats{pane.ID: {}}, now)
+		pane.Agent, pane.Title = "", "~/repos/ovis"
+		if row := l.Observe(domain.Panes{pane}, domain.Seats{pane.ID: {}}, now)[0]; row.State != "exited" || row.Title != "" {
+			t.Errorf("Observe() = %+v", row)
+		}
+	})
 	t.Run("the title of the user comes first, also before the conversation has an id", func(t *testing.T) {
 		pane := &domain.Pane{ID: "w1:p6", Agent: "claude", Title: "탭 닫기"}
 		s := domain.NewAdded(pane, "ovis", "왼쪽 탭", now)
@@ -129,16 +138,16 @@ func TestLedger_added(t *testing.T) {
 	})
 	t.Run("an added session is told once how to report", func(t *testing.T) {
 		l, open := withAdded(), domain.Panes{{ID: "w1:p5", Agent: "claude"}}
-		news := l.News(open, now)
-		if len(news) != 1 || news[0].SessionID != "id-w1:p5" || news[0].URL != "" || news[0].Needs[0].Kind != "report" {
-			t.Fatalf("News() = %+v", news)
+		news := l.Reports(open, "how")
+		if len(news) != 1 || news[0].SessionID != "id-w1:p5" || news[0].Text != "how" || news[0].Needs[0].Kind != "report" {
+			t.Fatalf("Reports() = %+v", news)
 		}
 		s := l.Find("w1:p5")
 		s.MarkTold([]string{news[0].Needs[0].ID}, now)
 		// Each look at GitHub makes anew what was told of the pull requests.
 		s.Look(domain.Pulls{}, now)
-		if news := l.News(open, now); len(news) != 0 {
-			t.Errorf("News() = %+v again", news)
+		if news := l.Reports(open, "how"); len(news) != 0 {
+			t.Errorf("Reports() = %+v again", news)
 		}
 	})
 	t.Run("an added session that could not be told yet is not shown as working", func(t *testing.T) {
@@ -152,26 +161,26 @@ func TestLedger_added(t *testing.T) {
 		l, open := withAdded(), domain.Panes{{ID: "w1:p5", Agent: "claude", SessionID: "id-w1:p5"}}
 		s := l.Find("w1:p5")
 		s.OwnPulls([]string{"https://github.com/me/api/pull/1"})
-		s.MarkTold([]string{l.News(open, now)[0].Needs[0].ID}, now)
+		s.MarkTold([]string{l.Reports(open, "how")[0].Needs[0].ID}, now)
 		s.Report(domain.Done, "답변함")
 		l.Notice(open, now)
-		if len(l.News(open, now)) != 0 || s.Note != "답변함" {
+		if len(l.Reports(open, "how")) != 0 || s.Note != "답변함" {
 			t.Fatalf("the same conversation lost its report: %+v", s)
 		}
 		open[0].SessionID = "next"
 		l.Notice(open, now)
 		s.Observe(open[0], now.Add(time.Hour))
-		if len(l.News(open, now)) != 1 || s.Note+s.Title != "" || len(s.Pulls) != 0 || s.State != "idle" {
+		if len(l.Reports(open, "how")) != 1 || s.Note+s.Title != "" || len(s.Pulls) != 0 || s.State != "idle" {
 			t.Errorf("it goes on as %+v", s)
 		}
 	})
 	t.Run("what the last conversation was told does not count for a new one", func(t *testing.T) {
 		l, open := withAdded(), domain.Panes{{ID: "w1:p5", Agent: "claude", SessionID: "id-w1:p5"}}
-		sent := l.News(open, now)[0].Needs[0].ID
+		sent := l.Reports(open, "how")[0].Needs[0].ID
 		open[0].SessionID = "next"
 		l.Notice(open, now)
 		l.Find("w1:p5").MarkTold([]string{sent}, now)
-		if len(l.News(open, now)) != 1 {
+		if len(l.Reports(open, "how")) != 1 {
 			t.Error("nobody tells it how to report")
 		}
 	})

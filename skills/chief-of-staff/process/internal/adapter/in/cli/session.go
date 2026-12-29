@@ -107,14 +107,14 @@ func (c *CLI) remove(ctx context.Context, args []string) error {
 	if len(args) != 1 {
 		return errUsage
 	}
-	return c.sessions.Remove(ctx, command.RemoveCommand{Caller: c.caller, Target: args[0]})
+	return c.sessions.Remove(ctx, command.RemoveCommand{Target: args[0]})
 }
 
 func (c *CLI) close(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return errUsage
 	}
-	return c.sessions.Close(ctx, command.CloseCommand{Caller: c.caller, Targets: args}, c.say)
+	return c.sessions.Close(ctx, command.CloseCommand{Targets: args}, c.say)
 }
 
 func (c *CLI) reopen(ctx context.Context, args []string) error {
@@ -154,11 +154,11 @@ func (c *CLI) check(ctx context.Context, args []string) error {
 	if len(args) > 0 {
 		return errUsage
 	}
-	news, late, err := c.sessions.Check(ctx)
+	checkup, err := c.sessions.Check(ctx)
 	if err != nil {
 		return err
 	}
-	return c.sayJSON(newCheckView(news, late))
+	return c.sayJSON(newCheckView(checkup))
 }
 
 func (c *CLI) clean(ctx context.Context, args []string) error {
@@ -199,7 +199,7 @@ func (c *CLI) list(ctx context.Context, args []string) error {
 	if len(args) > 0 && !isJSON {
 		return errUsage
 	}
-	rows, err := c.sessions.List(ctx, c.caller)
+	rows, err := c.sessions.List(ctx)
 	if err != nil {
 		return err
 	}

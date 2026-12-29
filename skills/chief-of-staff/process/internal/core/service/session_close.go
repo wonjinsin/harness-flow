@@ -17,7 +17,7 @@ func (s *SessionService) Close(ctx context.Context, cmd command.CloseCommand, cl
 	if err != nil {
 		return err
 	}
-	ids, err := ledger.ResolveOurs(cmd.Targets, ledger.Seats(screen, cmd.Caller))
+	ids, err := ledger.ResolveOurs(cmd.Targets, ledger.Seats(screen))
 	if err != nil {
 		return err
 	}
@@ -45,12 +45,12 @@ func (s *SessionService) closeOne(ctx context.Context, paneID string, pane *doma
 }
 
 // resolve turns a number of the board or a pane ID into a pane ID.
-func (s *SessionService) resolve(ctx context.Context, caller, target string) (string, error) {
+func (s *SessionService) resolve(ctx context.Context, target string) (string, error) {
 	ledger, screen, err := s.current(ctx)
 	if err != nil {
 		return "", err
 	}
-	ids, err := ledger.Resolve([]string{target}, ledger.Seats(screen, caller))
+	ids, err := ledger.Resolve([]string{target}, ledger.Seats(screen))
 	if err != nil {
 		return "", err
 	}
@@ -93,7 +93,7 @@ func (s *SessionService) resume(ctx context.Context, session *domain.Session, ch
 }
 
 func (s *SessionService) Focus(ctx context.Context, cmd command.FocusCommand) error {
-	paneID, err := s.resolve(ctx, cmd.Caller, cmd.Target)
+	paneID, err := s.resolve(ctx, cmd.Target)
 	if err != nil {
 		return err
 	}

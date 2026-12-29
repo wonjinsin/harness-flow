@@ -10,16 +10,18 @@ import (
 	"cos/internal/pkg/apperror"
 )
 
-func (s *SessionService) Check(ctx context.Context) (news, late domain.NewsList, err error) {
+func (s *SessionService) Check(ctx context.Context) (*domain.Checkup, error) {
 	ledger, screen, err := s.current(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	var found domain.Pulls
+	howToReport, err := s.ruleProvider.Text(ctx, domain.Added)
+	if err != nil {
+		return nil, err
+	}
+	checkup, found := &domain.Checkup{}, domain.Pulls{}
 	if urls := ledger.PullsToAsk(screen.Panes, time.Now()); len(urls) > 0 {
-		if found, err = s.pullProvider.Look(ctx, urls); err != nil {
-			return nil, nil, err
-		}
+		found, checkup.Failure = s.pullProvider.Look(ctx, urls)
 	}
 	uncommitted := s.countUncommitted(ctx, ledger, screen.Panes)
 	repos := s.locateGuests(ctx, ledger, screen.Panes)
@@ -37,10 +39,14 @@ func (s *SessionService) Check(ctx context.Context) (news, late domain.NewsList,
 			}
 			session.Repo = cmp.Or(repos[session.PaneID], session.Repo)
 		}
-		news, late = ledger.News(screen.Panes, now), ledger.Late(screen.Panes, now)
+		checkup.News = ledger.Reports(screen.Panes, howToReport)
+		if checkup.Failure == nil {
+			checkup.News = append(checkup.News, ledger.News(screen.Panes, now)...)
+			checkup.Late = ledger.Late(screen.Panes, now)
+		}
 		return nil
 	})
-	return news, late, err
+	return checkup, err
 }
 
 // countUncommitted returns the files that open sessions have not committed, by pane. A worktree that cannot be read

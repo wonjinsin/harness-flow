@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"os"
 	"testing"
@@ -23,7 +24,7 @@ type told struct {
 	inport.SessionUseCase
 }
 
-func (told) List(context.Context, string) (domain.Rows, error) {
+func (told) List(context.Context) (domain.Rows, error) {
 	open := &domain.Pull{
 		URL: "https://github.com/me/api/pull/1", State: domain.Open, Checks: domain.ChecksFailed, Conflict: domain.No,
 		Approved: []string{"alice"}, NeedsApproval: true, HasEnoughApprovals: true, Comments: map[string]int{"alice": 1},
@@ -45,11 +46,17 @@ func (told) List(context.Context, string) (domain.Rows, error) {
 	}, nil
 }
 
-func (told) Check(context.Context) (news, late domain.NewsList, err error) {
+func (told) Check(context.Context) (*domain.Checkup, error) {
 	needs := domain.Needs{{ID: "c1", Kind: domain.NeedsReply}, {ID: "ci abc", Kind: domain.NeedsFix}}
-	news = domain.NewsList{{PaneID: "w1:p2", SessionID: "abc", URL: "https://github.com/me/api/pull/1", Needs: needs}}
-	late = domain.NewsList{{PaneID: "w1:p3", URL: "https://github.com/me/web/pull/2", Needs: needs[:1]}}
-	return news, late, nil
+	report := domain.Needs{{ID: "report mine", Kind: domain.NeedsReport}}
+	return &domain.Checkup{
+		News: domain.NewsList{
+			{PaneID: "w1:p2", SessionID: "abc", URL: "https://github.com/me/api/pull/1", Needs: needs},
+			{PaneID: "w1:p20", SessionID: "mine", Text: "Run `cos status`.", Needs: report},
+		},
+		Late:    domain.NewsList{{PaneID: "w1:p3", URL: "https://github.com/me/web/pull/2", Needs: needs[:1]}},
+		Failure: errors.New("gh gave no answer in 20s"),
+	}, nil
 }
 
 func printed(t *testing.T, args ...string) string {

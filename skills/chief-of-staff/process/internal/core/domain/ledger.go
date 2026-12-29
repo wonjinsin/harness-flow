@@ -1,13 +1,11 @@
 package domain
 
 import (
-	"cmp"
 	"slices"
 	"strconv"
 	"time"
 
 	"cos/internal/pkg/apperror"
-	"cos/internal/pkg/oneline"
 )
 
 // Ledger is every session that cos remembers, in the order they were opened.
@@ -71,17 +69,12 @@ func (l *Ledger) Notice(panes Panes, now time.Time) {
 	}
 }
 
-// Home returns the pane of the main session. A session that cos opened is not the main one: nil then.
-func (l *Ledger) Home(panes Panes, caller string) *Pane {
-	if l.Find(caller) != nil {
-		return nil
-	}
-	return panes.Find(caller)
-}
+// Home returns the pane of the main session; nil means that nobody knows it.
+func (l *Ledger) Home(panes Panes) *Pane { return panes.Find(l.MainPane) }
 
-// Seats returns where the open sessions are, as the user of the calling pane sees them.
-func (l *Ledger) Seats(screen *Screen, caller string) Seats {
-	seats, home := Seats{}, l.Home(screen.Panes, caller)
+// Seats returns where the open sessions are, as the user sees them from the main session.
+func (l *Ledger) Seats(screen *Screen) Seats {
+	seats, home := Seats{}, l.Home(screen.Panes)
 	for _, s := range l.Sessions {
 		pane := screen.Panes.Find(s.PaneID)
 		if pane == nil {
@@ -221,7 +214,7 @@ func (l *Ledger) Observe(panes Panes, seats Seats, now time.Time) Rows {
 		open = append(open, &Row{
 			Number:  number,
 			Emoji:   pane.Emoji,
-			Title:   cmp.Or(s.Title, oneline.Of(pane.Title)),
+			Title:   s.titleIn(pane),
 			State:   s.State,
 			Why:     s.Why,
 			Session: s,

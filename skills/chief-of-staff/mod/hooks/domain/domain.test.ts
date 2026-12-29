@@ -148,20 +148,19 @@ describe('turns', () => {
 describe('needs', () => {
   test('several comments are named once', () => {
     const needs = ['comments', 'comments', 'ci'].map(kind => ({ kind }))
-    expect(messageOf({ url: URL, needs })).toBe(`Pull request ${URL} has new comments and failed checks.`)
-    expect(labelOf({ url: URL, needs })).toBe('새 코멘트, CI 실패')
+    expect(messageOf({ url: URL, text: '', needs })).toBe(`Pull request ${URL} has new comments and failed checks.`)
+    expect(labelOf({ url: URL, text: '', needs })).toBe('새 코멘트, CI 실패')
   })
 
   test('an approval that can be merged is told with a fixed sentence', () => {
-    expect(messageOf({ url: URL, needs: [{ kind: 'ready' }] })).toBe(`Pull request ${URL} can be merged.`)
+    expect(messageOf({ url: URL, text: '', needs: [{ kind: 'ready' }] })).toBe(`Pull request ${URL} can be merged.`)
   })
 })
 
 describe('added sessions', () => {
-  test('an added session is told how to report in fixed words', () => {
-    const news = { url: '', needs: [{ kind: 'report' }] }
-    expect(messageOf(news)).toMatch('cos status waiting "<')
-    expect(messageOf(news)).not.toMatch('Pull request')
+  test('an added session is told what cos says about itself, unchanged', () => {
+    const news = { url: '', text: 'Run `cos status`.', needs: [{ kind: 'report' }] }
+    expect(messageOf(news)).toBe('Run `cos status`.')
     expect(labelOf(news)).toBe('보고 방법')
   })
 })

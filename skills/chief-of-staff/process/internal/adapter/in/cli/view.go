@@ -6,6 +6,7 @@ import (
 
 	"cos/internal/core/domain"
 	"cos/internal/pkg/epoch"
+	"cos/internal/pkg/oneline"
 )
 
 // rowView is a session as `cos list --json` prints it. The board checks this shape and shows an error when it
@@ -98,16 +99,19 @@ func newPullViews(pulls domain.Pulls, now time.Time) pullViews {
 	return views
 }
 
-// checkView is what `cos check` prints: what to tell open sessions, and which closed ones got a comment.
+// checkView is what `cos check` prints: what to tell open sessions, which closed ones got a comment, and why GitHub did
+// not answer, if it did not.
 type checkView struct {
-	News newsViews `json:"news"`
-	Late lateViews `json:"late"`
+	News    newsViews `json:"news"`
+	Late    lateViews `json:"late"`
+	Failure string    `json:"failure"`
 }
 
 type newsView struct {
 	Pane    string    `json:"pane"`
 	Session string    `json:"session"`
 	URL     string    `json:"url"`
+	Text    string    `json:"text"`
 	Needs   needViews `json:"needs"`
 }
 
@@ -127,16 +131,25 @@ type lateView struct {
 
 type lateViews []*lateView
 
-func newCheckView(news, late domain.NewsList) checkView {
+func newCheckView(checkup *domain.Checkup) checkView {
 	view := checkView{News: newsViews{}, Late: lateViews{}}
-	for _, n := range news {
+	if checkup.Failure != nil {
+		view.Failure = oneline.Of(checkup.Failure.Error())
+	}
+	for _, n := range checkup.News {
 		needs := needViews{}
 		for _, need := range n.Needs {
 			needs = append(needs, &needView{ID: need.ID, Kind: need.Kind})
 		}
-		view.News = append(view.News, &newsView{Pane: n.PaneID, Session: n.SessionID, URL: n.URL, Needs: needs})
+		view.News = append(view.News, &newsView{
+			Pane:    n.PaneID,
+			Session: n.SessionID,
+			URL:     n.URL,
+			Text:    n.Text,
+			Needs:   needs,
+		})
 	}
-	for _, n := range late {
+	for _, n := range checkup.Late {
 		view.Late = append(view.Late, &lateView{Pane: n.PaneID, URL: n.URL})
 	}
 	return view

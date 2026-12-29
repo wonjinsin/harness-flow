@@ -20,9 +20,11 @@ type found struct {
 		Pane    string
 		Session string
 		URL     string
+		Text    string
 		Needs   []struct{ ID, Kind string }
 	}
-	Late []struct{ Pane, URL string }
+	Late    []struct{ Pane, URL string }
+	Failure string
 }
 
 func (h *home) check() found {
@@ -115,6 +117,6 @@ func TestPull(t *testing.T) {
 		pane := h.ok("ask", "api", h.request("why?"), "why")
 		h.okFrom(pane, "pr", pullOne)
 		check(t, os.Remove(h.root+"/bin/gh"))
-		contains(t, h.fails(1, "check"), "gh is not installed")
+		contains(t, h.check().Failure, "gh is not installed")
 	})
 }

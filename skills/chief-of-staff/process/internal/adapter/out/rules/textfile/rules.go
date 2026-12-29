@@ -24,14 +24,22 @@ var _ outport.RuleProvider = (*RuleProvider)(nil)
 
 func NewRuleProvider(folder string) *RuleProvider { return &RuleProvider{folder: folder} }
 
-func (p *RuleProvider) Path(_ context.Context, kind domain.Kind) (string, error) {
+func (p *RuleProvider) Path(ctx context.Context, kind domain.Kind) (string, error) {
+	text, err := p.Text(ctx, kind)
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(p.folder, string(kind)+"-rules.md")
+	if kept, err := os.ReadFile(path); err == nil && string(kept) == text {
+		return path, nil
+	}
+	return path, wholefile.Replace(path, text)
+}
+
+func (p *RuleProvider) Text(_ context.Context, kind domain.Kind) (string, error) {
 	text, err := texts.ReadFile("text/" + string(kind) + ".md")
 	if err != nil {
 		return "", apperror.Wrap(err, "no_rules", "cos has no rules for %s sessions", kind)
 	}
-	path := filepath.Join(p.folder, string(kind)+"-rules.md")
-	if kept, err := os.ReadFile(path); err == nil && string(kept) == string(text) {
-		return path, nil
-	}
-	return path, wholefile.Replace(path, string(text))
+	return string(text), nil
 }

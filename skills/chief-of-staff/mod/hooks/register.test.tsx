@@ -19,7 +19,7 @@ function worldOf(on: On, changes: { list?: unknown; check?: unknown } = {}) {
     store,
     answers: {
       list: JSON.stringify(changes.list ?? []),
-      check: JSON.stringify(changes.check ?? { news: [], late: [] }),
+      check: JSON.stringify(changes.check ?? { news: [], late: [], failure: '' }),
     } as Record<string, Answer>,
     ran: [] as string[],
     lines: [] as string[],
@@ -291,7 +291,7 @@ describe('board', () => {
     expect(await textOf(ui)).not.toMatch('GitHub 끊김')
     await world.clock.advance(MINUTE)
     expect(await textOf(ui)).toMatch(/GitHub 끊김 \(마지막 확인 \d\d:\d\d\) · cos: gh gave no answer in 20s/)
-    world.answers.check = JSON.stringify({ news: [], late: [] })
+    world.answers.check = JSON.stringify({ news: [], late: [], failure: '' })
     await world.clock.advance(2 * MINUTE)
     expect(await textOf(ui)).not.toMatch('GitHub 끊김')
     await ui.unmount()
@@ -349,12 +349,12 @@ describe('jobs', () => {
 })
 
 describe('news', () => {
-  const [news] = CHECK.news
+  const [news, report] = CHECK.news
   const told = ['told w1:p2 c1 ci abc']
   const toldOf = (ran: string[]) => ran.filter(one => one.startsWith('told'))
 
   test('what a PR needs goes to the session of its ticket', async ($, on) => {
-    const world = worldOf(on, { list: LIST, check: { news: [news], late: [] } })
+    const world = worldOf(on, { list: LIST, check: { news: [news], late: [], failure: '' } })
     await world.start($)
     await world.clock.advance(MINUTE)
     expect(world.sent[0]).toEqual({
@@ -366,14 +366,14 @@ describe('news', () => {
   })
 
   test('a worktree that takes long to remove holds back no news', async ($, on) => {
-    const world = worldOf(on, { list: LIST, check: { news: [news], late: [] } })
+    const world = worldOf(on, { list: LIST, check: { news: [news], late: [], failure: '' } })
     world.slow.clean = 100 * SECOND
     await world.start($)
     expect(toldOf(world.ran)).toEqual(told)
   })
 
   test('what does not reach the session of a ticket is left to me', async ($, on) => {
-    const world = worldOf(on, { list: LIST, check: { news: [news], late: [] } })
+    const world = worldOf(on, { list: LIST, check: { news: [news], late: [], failure: '' } })
     world.delivers = false
     await world.start($)
     expect(world.lines[0]).toMatch('→ 세션에 전달하지 못했어요. 직접 확인해주세요. https://github.com/me/api/pull/1')
@@ -382,7 +382,7 @@ describe('news', () => {
 
   test('one that fails does not stop the others', async ($, on) => {
     const other = { ...news, pane: 'w1:p9', session: 'xyz' }
-    const world = worldOf(on, { list: LIST, check: { news: [news, other], late: [] } })
+    const world = worldOf(on, { list: LIST, check: { news: [news, other], late: [], failure: '' } })
     world.answers.told = new Error('cos: disk full')
     await world.start($)
     expect(world.sent.map(one => one.to)).toEqual(['abc', 'xyz'])
@@ -390,18 +390,25 @@ describe('news', () => {
 
   test('an added session is told how to report and is marked as told', async ($, on) => {
     const added = { ...ASK, kind: 'added', pane: 'w1:p20', session: 'mine', emoji: '' }
-    const report = { pane: 'w1:p20', session: 'mine', url: '', needs: [{ id: 'report', kind: 'report' }] }
-    const world = worldOf(on, { list: [added], check: { news: [report], late: [] } })
+    const world = worldOf(on, { list: [added], check: { news: [report], late: [], failure: '' } })
     await world.start($)
-    expect(world.sent[0]?.to).toBe('mine')
-    expect(world.sent[0]?.text).toMatch('cos status done')
+    expect(world.sent[0]).toEqual({ to: 'mine', text: 'Run `cos status`.' })
     expect(world.lines[0]).toBe('[2 w1:p20] 보고 방법 → 세션에 전달했어요.')
-    expect(toldOf(world.ran).slice(0, 1)).toEqual(['told w1:p20 report'])
+    expect(toldOf(world.ran).slice(0, 1)).toEqual(['told w1:p20 report mine'])
+  })
+
+  test('a GitHub that does not answer holds back only its own news and is shown', async ($, on) => {
+    const world = worldOf(on, { list: LIST, check: { news: [report], late: [], failure: 'gh gave no answer in 20s' } })
+    await world.start($)
+    const ui = await $.ui.mount(PANE)
+    expect(world.sent.map(one => one.to)).toEqual(['mine'])
+    await world.clock.advance(5 * MINUTE)
+    expect(await textOf(ui)).toMatch('gh gave no answer in 20s')
+    await ui.unmount()
   })
 
   test('an added session that could not be told says how to try again', async ($, on) => {
-    const report = { pane: 'w1:p20', session: 'mine', url: '', needs: [{ id: 'report', kind: 'report' }] }
-    const world = worldOf(on, { check: { news: [report], late: [] } })
+    const world = worldOf(on, { check: { news: [report], late: [], failure: '' } })
     world.delivers = false
     await world.start($)
     expect(world.lines[0]).toBe(
@@ -410,7 +417,7 @@ describe('news', () => {
   })
 
   test('a late comment opens its closed ticket again, once', async ($, on) => {
-    const world = worldOf(on, { list: LIST, check: { news: [], late: CHECK.late } })
+    const world = worldOf(on, { list: LIST, check: { news: [], late: CHECK.late, failure: '' } })
     await world.start($)
     await world.clock.advance(3 * MINUTE)
     expect(world.ran.filter(one => one.startsWith('reopen'))).toEqual(['reopen w1:p3'])
@@ -418,7 +425,7 @@ describe('news', () => {
   })
 
   test('a closed ticket that cannot be opened again is reported once', async ($, on) => {
-    const world = worldOf(on, { list: LIST, check: { news: [], late: CHECK.late } })
+    const world = worldOf(on, { list: LIST, check: { news: [], late: CHECK.late, failure: '' } })
     world.answers.reopen = new Error('cos: every slot is taken')
     await world.start($)
     await world.clock.advance(3 * MINUTE)
@@ -426,7 +433,7 @@ describe('news', () => {
       '[환율 문의] web #2 새 코멘트 → 닫은 세션을 다시 열다가 멈췄어요. cos: every slot is taken',
     ])
     world.answers.list = '[]'
-    world.answers.check = JSON.stringify({ news: [], late: [] })
+    world.answers.check = JSON.stringify({ news: [], late: [], failure: '' })
     await world.clock.advance(2 * MINUTE)
     expect(world.store.get('reopened')).toEqual([])
   })

@@ -50,7 +50,7 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	return &world{
 		t:         t,
-		ledger:    &domain.Ledger{},
+		ledger:    &domain.Ledger{MainPane: mainPane},
 		tabs:      []*fakeTab{{domain.Tab{ID: "w1:t1", Label: "1", Number: 1}, map[string]domain.Rect{mainPane: area}}},
 		agents:    map[string]*domain.Pane{},
 		started:   map[string]domain.Launch{},
@@ -137,6 +137,10 @@ func (w *world) Update(ctx context.Context, change func(*domain.Ledger) error) e
 
 func (w *world) Path(_ context.Context, kind domain.Kind) (string, error) {
 	return "/state/" + string(kind) + "-rules.md", nil
+}
+
+func (w *world) Text(_ context.Context, kind domain.Kind) (string, error) {
+	return "rules of " + string(kind), nil
 }
 
 func (w *world) Find(_ context.Context, repo string) (string, error) {

@@ -86,6 +86,32 @@ func TestAdd(t *testing.T) {
 			}
 		}
 	})
+	t.Run("every pane goes by the numbers of the board", func(t *testing.T) {
+		h := withUserPane(t)
+		h.setHerdr(func(s *herdrState) {
+			beside := *s.Tabs[1].Panes[0]
+			s.Tabs[1].Label, s.Tabs[1].Panes[0].Agent = "cos 2", nil
+			beside.ID = "w1:p21"
+			s.Tabs[0].Panes = append(s.Tabs[0].Panes, &beside)
+			s.Tabs[0], s.Tabs[1] = s.Tabs[1], s.Tabs[0]
+		})
+		opened := h.ok("ask", "api", h.request("why?"), "why")
+		h.ok("add", "w1:p21")
+		contains(t, h.ok("list"), "1\tw1:p21\t")
+		equal(t, h.okFrom(opened, "list"), h.ok("list"))
+	})
+	t.Run("an added session is told how to report also while github cannot be asked", func(t *testing.T) {
+		h := withUserPane(t)
+		h.okFrom(h.ok("ask", "api", h.request("why?"), "why"), "pr", pullOne)
+		h.ok("add", userPane)
+		check(t, os.Remove(h.root+"/bin/gh"))
+		answer := h.check()
+		contains(t, answer.Failure, "gh is not installed")
+		if len(answer.News) != 1 || answer.News[0].Pane != userPane {
+			t.Fatalf("news %+v", answer.News)
+		}
+		contains(t, answer.News[0].Text, "cos status done")
+	})
 	t.Run("add takes no pane without a session of the user", func(t *testing.T) {
 		h := withUserPane(t)
 		equal(t, h.fails(1, "add", mainPane), "cos: w1:p1 is the main session\n")

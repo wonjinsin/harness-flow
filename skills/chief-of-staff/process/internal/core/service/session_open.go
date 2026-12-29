@@ -95,7 +95,7 @@ func (s *SessionService) place(ctx context.Context, caller string, choose choose
 		if err := ledger.CheckSeat(session, screen.Panes); err != nil {
 			return err
 		}
-		paneID, err := s.newPane(ctx, screen, from.WorkspaceID, ledger.Home(screen.Panes, caller))
+		paneID, err := s.newPane(ctx, screen, from.WorkspaceID, ledger.Home(screen.Panes))
 		if err != nil {
 			return err
 		}

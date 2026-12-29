@@ -71,6 +71,7 @@ export const CHECK = {
       "pane": "w1:p2",
       "session": "abc",
       "url": "https://github.com/me/api/pull/1",
+      "text": "",
       "needs": [
         {
           "id": "c1",
@@ -81,6 +82,18 @@ export const CHECK = {
           "kind": "ci"
         }
       ]
+    },
+    {
+      "pane": "w1:p20",
+      "session": "mine",
+      "url": "",
+      "text": "Run `cos status`.",
+      "needs": [
+        {
+          "id": "report mine",
+          "kind": "report"
+        }
+      ]
     }
   ],
   "late": [
@@ -88,5 +101,6 @@ export const CHECK = {
       "pane": "w1:p3",
       "url": "https://github.com/me/web/pull/2"
     }
-  ]
+  ],
+  "failure": "gh gave no answer in 20s"
 }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"cos/internal/pkg/apperror"
+	"cos/internal/pkg/oneline"
 )
 
 // NewAdded makes a session of the Claude that the user opened in the pane. Without a title the board shows that of the
@@ -16,6 +17,14 @@ func NewAdded(pane *Pane, repo, title string, now time.Time) *Session {
 }
 
 func (s *Session) isGuest() bool { return kinds[s.Kind].isGuest }
+
+// titleIn names an added session that the user gave no title as the terminal does, as long as Claude runs there.
+func (s *Session) titleIn(pane *Pane) string {
+	if s.Title == "" && pane.hasClaude() {
+		return oneline.Of(pane.Title)
+	}
+	return s.Title
+}
 
 // startOver forgets the conversation that was in the pane of an added session: the user started another one there.
 func (s *Session) startOver() {
@@ -29,6 +38,17 @@ func (s *Session) reportNeed() *Need {
 }
 
 func (s *Session) knowsHowToReport() bool { return !s.isGuest() || !s.ToldAt.IsZero() }
+
+// Reports returns the added sessions that have not heard yet how to report, with the text that says it.
+func (l *Ledger) Reports(panes Panes, text string) NewsList {
+	news := NewsList{}
+	for _, s := range l.Sessions {
+		if panes.Find(s.PaneID) != nil && s.SessionID != "" && !s.knowsHowToReport() {
+			news = append(news, &News{PaneID: s.PaneID, SessionID: s.SessionID, Text: text, Needs: Needs{s.reportNeed()}})
+		}
+	}
+	return news
+}
 
 // Guests returns the panes of the added sessions in which Claude runs.
 func (l *Ledger) Guests(panes Panes) Panes {

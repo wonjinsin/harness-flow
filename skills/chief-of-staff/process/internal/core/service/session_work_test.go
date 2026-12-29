@@ -262,7 +262,7 @@ func TestSessionService_Clean(t *testing.T) {
 		w := newWorld(t)
 		closedWork(w, 4*24*time.Hour)
 		w.checkouts[fixFolder] = "fix/login"
-		if _, _, err := w.service().Check(context.Background()); err != nil || len(w.checkouts) != 1 {
+		if _, err := w.service().Check(context.Background()); err != nil || len(w.checkouts) != 1 {
 			t.Errorf("worktrees %v, %v", w.checkouts, err)
 		}
 	})

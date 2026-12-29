@@ -36,11 +36,11 @@ func TestSessionService_Check_pulls(t *testing.T) {
 	t.Parallel()
 	check := func(t *testing.T, w *world) (news, late domain.NewsList) {
 		t.Helper()
-		news, late, err := w.service().Check(context.Background())
-		if err != nil {
-			t.Fatal(err)
+		checkup, err := w.service().Check(context.Background())
+		if err != nil || checkup.Failure != nil {
+			t.Fatal(err, checkup)
 		}
-		return news, late
+		return checkup.News, checkup.Late
 	}
 	t.Run("what a pr needs is news for its session", func(t *testing.T) {
 		w := newWorld(t)
@@ -108,14 +108,23 @@ func TestSessionService_Check_pulls(t *testing.T) {
 			t.Errorf("what cannot be counted became %d", s.Uncommitted)
 		}
 	})
-	t.Run("a github that gives no answer changes nothing", func(t *testing.T) {
-		w := newWorld(t)
+	t.Run("a github that gives no answer changes no pr and holds back only its own news", func(t *testing.T) {
+		w := withUserPane(t)
 		s := openWork(w, nil)
-		w.refuses["look"] = apperror.Fail("program_hung", "gh gave no answer in 20s")
-		_, _, err := w.service().Check(context.Background())
-		checkError(t, err, "program_hung", "gh gave no answer in 20s")
-		if s.Pulls[0].State != domain.Unread {
-			t.Errorf("pull %+v", s.Pulls[0])
+		w.pulls = failing()
+		check(t, w)
+		_ = addPane(w, userPane, "")
+		w.pulls, w.refuses["look"] = nil, apperror.Fail("program_hung", "gh gave no answer in 20s")
+		checkup, err := w.service().Check(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkError(t, checkup.Failure, "program_hung", "gh gave no answer in 20s")
+		if s.Pulls[0].Checks != domain.ChecksFailed || len(checkup.Late) != 0 {
+			t.Errorf("pull %+v, late %v", s.Pulls[0], checkup.Late)
+		}
+		if len(checkup.News) != 1 || checkup.News[0].PaneID != userPane || checkup.News[0].Text != "rules of added" {
+			t.Errorf("news %+v", checkup.News)
 		}
 	})
 }
@@ -127,12 +136,12 @@ func TestSessionService_Told(t *testing.T) {
 		openWork(w, nil)
 		w.pulls = failing()
 		service, ctx := w.service(), context.Background()
-		_, _, _ = service.Check(ctx)
+		_, _ = service.Check(ctx)
 		if err := service.Told(ctx, command.ToldCommand{PaneID: "w1:p5", NeedIDs: []string{"ci abc"}}); err != nil {
 			t.Fatal(err)
 		}
-		if news, _, err := service.Check(ctx); err != nil || len(news) != 0 {
-			t.Errorf("news %v, error %v", news, err)
+		if checkup, err := service.Check(ctx); err != nil || len(checkup.News) != 0 {
+			t.Errorf("checkup %+v, error %v", checkup, err)
 		}
 	})
 	t.Run("telling a session that is gone fails", func(t *testing.T) {

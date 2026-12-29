@@ -40,6 +40,15 @@ func TestRuleProvider_Path(t *testing.T) {
 			t.Errorf("the old text stayed: %q", again)
 		}
 	})
+	t.Run("a session that runs already gets the same rules as text", func(t *testing.T) {
+		rules := textfile.NewRuleProvider(t.TempDir())
+		path, _ := rules.Path(ctx, domain.Added)
+		kept, _ := os.ReadFile(path)
+		text, err := rules.Text(ctx, domain.Added)
+		if err != nil || text != string(kept) || !strings.Contains(text, "cos status") {
+			t.Errorf("Text() = %q, %v; the file has %q", text, err, kept)
+		}
+	})
 	t.Run("a kind without rules is refused", func(t *testing.T) {
 		if _, err := textfile.NewRuleProvider(t.TempDir()).Path(ctx, "dance"); !apperror.Has(err, "no_rules") {
 			t.Errorf("error %v", err)

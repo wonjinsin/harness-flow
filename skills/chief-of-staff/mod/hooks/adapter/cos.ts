@@ -7,9 +7,10 @@ const SHORT = 10_000
 const LONG = 120_000
 
 type Need = { id: string; kind: string }
-export type News = { pane: string; session: string; url: string; needs: Need[] }
+export type News = { pane: string; session: string; url: string; text: string; needs: Need[] }
 export type Late = { pane: string; url: string }
-type Check = { news: News[]; late: Late[] }
+/** A failure says why GitHub did not answer. The news that needs no GitHub is there all the same. */
+type Check = { news: News[]; late: Late[]; failure: string }
 
 type Test<T> = (value: unknown) => value is T
 
@@ -60,8 +61,11 @@ const WORKERS = listOf(
 )
 
 const CHECK = shape<Check>({
-  news: listOf(shape<News>({ pane: text, session: text, url: text, needs: listOf(shape<Need>({ id: text, kind: text })) })),
+  news: listOf(
+    shape<News>({ pane: text, session: text, url: text, text, needs: listOf(shape<Need>({ id: text, kind: text })) }),
+  ),
   late: listOf(shape<Late>({ pane: text, url: text })),
+  failure: text,
 })
 
 export async function listSessions($: EngineInterface): Promise<Worker[]> {

@@ -45,13 +45,11 @@ type AddCommand struct {
 
 // RemoveCommand takes an added session off the board. The target is a number of the board or a pane.
 type RemoveCommand struct {
-	Caller string
 	Target string
 }
 
 // CloseCommand closes sessions. A target is a number of the board or a pane.
 type CloseCommand struct {
-	Caller  string
 	Targets []string
 }
 

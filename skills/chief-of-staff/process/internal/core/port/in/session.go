@@ -35,10 +35,9 @@ type SessionUseCase interface {
 	Told(ctx context.Context, cmd command.ToldCommand) error
 	// Clean removes the worktrees of sessions that closed long ago, and fails with those it could not remove.
 	Clean(ctx context.Context) error
-	// Check asks GitHub about the pull requests of the sessions. It returns what open sessions have not heard yet, and
-	// the closed ones that got a comment.
-	Check(ctx context.Context) (news, late domain.NewsList, err error)
-	List(ctx context.Context, caller string) (domain.Rows, error)
+	// Check asks GitHub about the pull requests of the sessions. A GitHub that does not answer is no error of it.
+	Check(ctx context.Context) (*domain.Checkup, error)
+	List(ctx context.Context) (domain.Rows, error)
 	// Others returns the panes of the sessions that can be added.
 	Others(ctx context.Context) (domain.Panes, error)
 }

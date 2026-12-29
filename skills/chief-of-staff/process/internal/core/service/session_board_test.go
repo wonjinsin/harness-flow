@@ -12,7 +12,7 @@ import (
 
 func list(t *testing.T, w *world) domain.Rows {
 	t.Helper()
-	rows, err := w.service().List(context.Background(), mainPane)
+	rows, err := w.service().List(context.Background())
 	if err != nil {
 		t.Fatalf("List() = %v", err)
 	}

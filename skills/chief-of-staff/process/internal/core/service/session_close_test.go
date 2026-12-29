@@ -13,7 +13,7 @@ import (
 
 func closeAll(w *world, targets ...string) ([]string, error) {
 	var closed []string
-	cmd := command.CloseCommand{Caller: mainPane, Targets: targets}
+	cmd := command.CloseCommand{Targets: targets}
 	err := w.service().Close(context.Background(), cmd, func(id string) { closed = append(closed, id) })
 	return closed, err
 }

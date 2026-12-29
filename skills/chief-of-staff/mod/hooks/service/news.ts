@@ -12,8 +12,8 @@ const ADD_AGAIN = '현황판에서 뺐다가 다시 등록하면 한 번 더 보
 
 /** Asks GitHub, and brings what is new to the sessions it is about. One that fails does not stop the others. */
 export async function deliverNews($: EngineInterface, state: State): Promise<void> {
-  const { news, late } = await checkPulls($)
-  await state.setGithubAt(await $.clock.now())
+  const { news, late, failure } = await checkPulls($)
+  if (!failure) await state.setGithubAt(await $.clock.now())
   const { workers } = await state.readBoard()
   for (const one of news) {
     try {
@@ -22,6 +22,7 @@ export async function deliverNews($: EngineInterface, state: State): Promise<voi
       $.ui.log(`cos told: ${(error as Error).message}`, { to: 'debug' })
     }
   }
+  if (failure) throw new Error(failure)
   await bringBack($, late, workers)
 }
 

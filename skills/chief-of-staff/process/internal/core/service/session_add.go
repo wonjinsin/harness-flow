@@ -32,7 +32,7 @@ func (s *SessionService) Add(ctx context.Context, cmd command.AddCommand) error 
 }
 
 func (s *SessionService) Remove(ctx context.Context, cmd command.RemoveCommand) error {
-	paneID, err := s.resolve(ctx, cmd.Caller, cmd.Target)
+	paneID, err := s.resolve(ctx, cmd.Target)
 	if err != nil {
 		return err
 	}
