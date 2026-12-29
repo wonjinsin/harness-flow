@@ -97,7 +97,7 @@ function openedBy({ opener }: Worker, all: Worker[]): string {
   return by ? `${by.number}번에서 열림` : '닫힌 세션에서 열림'
 }
 
-export function cardOf(worker: Worker, now: number, all: Worker[] = []): Card {
+export function cardOf(worker: Worker, now: number, all: Worker[]): Card {
   const turn = turnOf(worker)
 
   return {

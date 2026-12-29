@@ -3,7 +3,6 @@ package domain_test
 import (
 	"slices"
 	"testing"
-	"time"
 
 	"cos/internal/core/domain"
 )
@@ -119,27 +118,22 @@ func TestLedger_added(t *testing.T) {
 		}
 	})
 	t.Run("an added session is told once how to report", func(t *testing.T) {
-		l, open := withAdded(), domain.Panes{{ID: "w1:p5", Agent: "claude"}}
-		news := l.News(open, now)
-		if len(news) != 1 || news[0].SessionID != "id-w1:p5" || news[0].URL != "" || news[0].Needs[0].Kind != "report" {
+		l := withAdded()
+		news := l.News(domain.Panes{{ID: "w1:p5", Agent: "claude"}}, now)
+		if len(news) != 1 || news[0].SessionID != "id-w1:p5" || news[0].URL != "" {
 			t.Fatalf("News() = %+v", news)
 		}
 		s := l.Find("w1:p5")
-		s.MarkTold([]string{news[0].Needs[0].ID}, now)
-		// GitHub is asked every minute, and each look makes anew what was told of the pull requests.
-		s.Look(domain.Pulls{}, now.Add(time.Minute))
-		if news := l.News(open, now.Add(time.Minute)); len(news) != 0 {
-			t.Errorf("News() = %+v again", news)
-		}
+		checkNews(t, s, now, "report=report")
+		tellAll(s, now)
+		// Each look at GitHub makes anew what was told of the pull requests.
+		s.Look(domain.Pulls{}, now)
+		checkNews(t, s, now, "")
 	})
 	t.Run("news of its pull requests is not told to an added session", func(t *testing.T) {
-		l, open := withAdded(), domain.Panes{{ID: "w1:p5", Agent: "claude"}}
-		s := l.Find("w1:p5")
-		s.OwnPulls([]string{pullURL})
-		s.Told, s.ToldAt = map[string]bool{}, now
-		s.Pulls = domain.Pulls{{URL: pullURL, State: domain.Open, Checks: domain.ChecksFailed, Head: "abc"}}
-		if news := l.News(open, now.Add(threeDays)); len(news) != 0 {
-			t.Errorf("News() = %+v", news)
-		}
+		s := ownerOf(domain.Added, pull())
+		tellAll(s, now)
+		s.Look(domain.Pulls{pull(checks(domain.ChecksFailed))}, now)
+		checkNews(t, s, now.Add(threeDays), "")
 	})
 }

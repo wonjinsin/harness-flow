@@ -200,7 +200,7 @@ func (c *CLI) list(ctx context.Context, args []string) error {
 	if len(args) > 0 && !isJSON {
 		return errUsage
 	}
-	rows, err := c.sessions.List(ctx, c.caller, c.isMain)
+	rows, err := c.sessions.List(ctx, c.caller)
 	if err != nil {
 		return err
 	}
@@ -219,7 +219,7 @@ func (c *CLI) listOthers(ctx context.Context) error {
 		return err
 	}
 	for _, pane := range others {
-		status := cmp.Or(string(pane.Status), "idle")
+		status := cmp.Or(string(pane.Status), domain.StateIdle)
 		c.say(strings.Join([]string{pane.ID, status, pane.Folder, oneline.Of(pane.Title), pane.SessionID}, "\t"))
 	}
 	return nil

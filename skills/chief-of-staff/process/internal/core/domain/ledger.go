@@ -11,11 +11,11 @@ import (
 // Ledger is every session that cos remembers, in the order they were opened.
 type Ledger struct {
 	Sessions Sessions
-	// MainPane is where the main session last looked at the board; it is empty until one did.
+	// MainPane is where the newest main session was opened.
 	MainPane string
 }
 
-// Find returns the session of the pane; nil means that cos did not open the pane.
+// Find returns the session of the pane; nil means that the pane is not on the board.
 func (l *Ledger) Find(paneID string) *Session {
 	for _, s := range l.Sessions {
 		if s.PaneID == paneID {

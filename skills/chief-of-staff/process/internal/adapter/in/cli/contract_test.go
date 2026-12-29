@@ -23,7 +23,7 @@ type told struct {
 	inport.SessionUseCase
 }
 
-func (told) List(context.Context, string, bool) (domain.Rows, error) {
+func (told) List(context.Context, string) (domain.Rows, error) {
 	open := &domain.Pull{
 		URL: "https://github.com/me/api/pull/1", State: domain.Open, Checks: domain.ChecksFailed, Conflict: domain.No,
 		Approved: []string{"alice"}, NeedsApproval: true, HasEnoughApprovals: true, Comments: map[string]int{"alice": 1},

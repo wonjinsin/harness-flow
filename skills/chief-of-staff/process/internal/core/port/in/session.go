@@ -38,8 +38,7 @@ type SessionUseCase interface {
 	// Check asks GitHub about the pull requests of the sessions. It returns what open sessions have not heard yet, and
 	// the closed ones that got a comment.
 	Check(ctx context.Context) (news, late domain.NewsList, err error)
-	// List returns the board. IsMain says that the caller is the main session, which is remembered.
-	List(ctx context.Context, caller string, isMain bool) (domain.Rows, error)
+	List(ctx context.Context, caller string) (domain.Rows, error)
 	// Others returns the panes of the sessions that can be added.
 	Others(ctx context.Context) (domain.Panes, error)
 }

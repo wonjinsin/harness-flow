@@ -19,11 +19,11 @@ func NewAdded(pane *Pane, repo, title string, now time.Time) *Session {
 
 func (s *Session) isGuest() bool { return kinds[s.Kind].isGuest }
 
-// Others returns the panes with a Claude that is neither on the board nor the main session.
+// Others returns the panes of the sessions that can be added.
 func (l *Ledger) Others(panes Panes) Panes {
 	others := Panes{}
 	for _, p := range panes {
-		if p.Agent == claude && p.ID != l.MainPane && l.Find(p.ID) == nil {
+		if _, err := l.CheckNew(p.ID, panes); err == nil {
 			others = append(others, p)
 		}
 	}
@@ -32,16 +32,16 @@ func (l *Ledger) Others(panes Panes) Panes {
 
 // CheckNew returns the pane of a session that can be added, or why it cannot be.
 func (l *Ledger) CheckNew(paneID string, panes Panes) (*Pane, error) {
-	if pane := l.Others(panes).Find(paneID); pane != nil {
-		return pane, nil
-	}
+	pane := panes.Find(paneID)
 	switch {
 	case paneID == l.MainPane:
 		return nil, apperror.Fail("main_session", "%s is the main session", paneID)
 	case l.Find(paneID) != nil:
 		return nil, apperror.Fail("on_board", "%s is on the board already", paneID)
+	case pane == nil || pane.Agent != claude:
+		return nil, apperror.Fail("no_claude", "no Claude runs in %s", paneID)
 	}
-	return nil, apperror.Fail("no_claude", "no Claude runs in %s", paneID)
+	return pane, nil
 }
 
 // ResolveOurs is Resolve for what only a session that cos opened may go through.

@@ -25,8 +25,7 @@ func withUserPane(t *testing.T) *home {
 			{ID: userPane, Width: 200, Height: 60, Agent: agent("abc", "탭 닫기")},
 		}})
 	})
-	h.env["COS_MAIN"] = "1"
-	h.ok("list")
+	h.typed("main")
 	return h
 }
 

@@ -11,8 +11,6 @@ import (
 type Config struct {
 	// Caller is the pane cos runs in, or empty outside herdr.
 	Caller string
-	// IsMain says that cos runs in the main session, which its console marks.
-	IsMain bool
 	// HerdrSocket is where the herdr of that pane listens.
 	HerdrSocket string
 	// StateFolder keeps the ledger and the rules of the sessions.
@@ -38,7 +36,6 @@ func Load() (Config, error) {
 	}
 	return Config{
 		Caller:      os.Getenv("HERDR_PANE_ID"),
-		IsMain:      os.Getenv("COS_MAIN") != "",
 		HerdrSocket: os.Getenv("HERDR_SOCKET_PATH"),
 		StateFolder: filepath.Join(home, ".local", "state", "cos"),
 		ReposRoot:   os.Getenv("COS_REPOS_ROOT"),

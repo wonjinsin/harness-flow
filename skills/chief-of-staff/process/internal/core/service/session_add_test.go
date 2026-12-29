@@ -82,14 +82,6 @@ func TestSessionService_Add(t *testing.T) {
 			t.Errorf("Focus() = %v; keys %v", err, w.keys)
 		}
 	})
-	t.Run("an added session reports like any other", func(t *testing.T) {
-		w := withUserPane(t)
-		_ = addPane(w, userPane, "")
-		kind, err := w.service().Report(ctx, command.ReportCommand{Caller: userPane, Phase: domain.Waiting, Note: "A or B?"})
-		if s := w.ledger.Find(userPane); err != nil || kind != domain.Added || s.Note != "A or B?" {
-			t.Errorf("Report() = %s, %v; remembered %+v", kind, err, s)
-		}
-	})
 }
 
 func TestSessionService_Remove(t *testing.T) {
@@ -101,25 +93,5 @@ func TestSessionService_Remove(t *testing.T) {
 		if err != nil || len(w.ledger.Sessions) != 0 || w.tabOf(userPane) == nil {
 			t.Errorf("Remove() = %v; left %v", err, w.ledger.Sessions)
 		}
-	})
-}
-
-func TestSessionService_Others(t *testing.T) {
-	t.Parallel()
-	t.Run("the main session is not offered once it looked at the board", func(t *testing.T) {
-		w := withUserPane(t)
-		w.agents[mainPane] = &domain.Pane{Agent: "claude", SessionID: "main"}
-		if _, err := w.service().List(context.Background(), mainPane, true); err != nil {
-			t.Fatal(err)
-		}
-		// Another session that looks at the board does not become the main one.
-		if _, err := w.service().List(context.Background(), userPane, false); err != nil {
-			t.Fatal(err)
-		}
-		others, err := w.service().Others(context.Background())
-		if err != nil || len(others) != 1 || others[0].ID != userPane {
-			t.Errorf("Others() = %+v, %v", others, err)
-		}
-		checkError(t, addPane(w, mainPane, ""), "main_session", "w1:p1 is the main session")
 	})
 }

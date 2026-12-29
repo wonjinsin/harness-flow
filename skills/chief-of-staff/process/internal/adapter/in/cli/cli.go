@@ -22,12 +22,10 @@ const (
 // errUsage means that a command was typed wrong.
 var errUsage = errors.New("usage")
 
-// Dependencies is what the commands work with. Caller is the pane cos runs in, or empty outside herdr. IsMain says that
-// the main session is in it.
+// Dependencies is what the commands work with. Caller is the pane cos runs in, or empty outside herdr.
 type Dependencies struct {
 	Sessions inport.SessionUseCase
 	Caller   string
-	IsMain   bool
 	Stdout   io.Writer
 	Stderr   io.Writer
 }
@@ -35,13 +33,12 @@ type Dependencies struct {
 type CLI struct {
 	sessions inport.SessionUseCase
 	caller   string
-	isMain   bool
 	stdout   io.Writer
 	stderr   io.Writer
 }
 
 func New(d Dependencies) *CLI {
-	return &CLI{sessions: d.Sessions, caller: d.Caller, isMain: d.IsMain, stdout: d.Stdout, stderr: d.Stderr}
+	return &CLI{sessions: d.Sessions, caller: d.Caller, stdout: d.Stdout, stderr: d.Stderr}
 }
 
 type action struct {

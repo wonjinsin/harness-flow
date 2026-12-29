@@ -81,7 +81,7 @@ describe('card', () => {
   })
 
   test('a card tells what the session is, where it lives and what its user has to do', () => {
-    const card = cardOf(workerOf({ state: 'waiting', note: 'A로 할까요?', title: '[WIP] [api] 로그인' }), 1797500060_000)
+    const card = cardOf(workerOf({ state: 'waiting', note: 'A로 할까요?', title: '[WIP] [api] 로그인' }), 1797500060_000, [])
     expect(card.title).toBe('로그인')
     expect(card.meta).toBe('요청 · web · 🚀 w1:p3')
     expect([card.turn.label, card.says, card.since, card.isTodo]).toEqual(['결정해 주세요', 'A로 할까요?', '1분째', true])
@@ -97,13 +97,13 @@ describe('card', () => {
   })
 
   test('files left behind and a merge that can be done are told in the report line', () => {
-    const left = cardOf(workerOf({ state: 'waiting', why: 'uncommitted', uncommitted: 2 }), 0)
+    const left = cardOf(workerOf({ state: 'waiting', why: 'uncommitted', uncommitted: 2 }), 0, [])
     expect([left.says, left.uncommitted]).toEqual(['커밋 안 한 파일 2개', ''])
-    expect(cardOf(workerOf({ state: 'ready' }), 0).says).toBe('merge하셔도 돼요')
+    expect(cardOf(workerOf({ state: 'ready' }), 0, []).says).toBe('merge하셔도 돼요')
   })
 
   test('a card shows the files a ticket has not committed even when it waits for something else', () => {
-    const card = cardOf(workerOf({ state: 'waiting', why: 'ci', uncommitted: 3 }), 0)
+    const card = cardOf(workerOf({ state: 'waiting', why: 'ci', uncommitted: 3 }), 0, [])
     expect([card.says, card.uncommitted]).toEqual(['CI 확인해주세요', '커밋 안 한 파일 3개'])
   })
 })
@@ -163,14 +163,6 @@ describe('added sessions', () => {
     expect(messageOf(news)).toMatch('cos status waiting "<')
     expect(messageOf(news)).not.toMatch('Pull request')
     expect(labelOf(news)).toBe('보고 방법')
-  })
-
-  test('closing is never offered for a session that cos did not open', () => {
-    for (const state of ['done', 'waiting', 'idle']) {
-      const added = workerOf({ kind: 'added', state })
-      const { looks } = reportOf([added], undefined, 0)
-      expect(reportOf([added], looks, 6000 * MINUTE).lines).toEqual([])
-    }
   })
 })
 
@@ -242,6 +234,13 @@ describe('report', () => {
   test('closing is not offered for a session that others or a ticket keep waiting', () => {
     for (const worker of [workerOf({ state: 'author' }), workerOf({ state: 'waiting', kind: 'work' })]) {
       expect(after([worker], [worker], 6000).lines).toEqual([])
+    }
+  })
+
+  test('closing is never offered for a session that cos did not open', () => {
+    for (const state of ['done', 'waiting', 'idle']) {
+      const added = workerOf({ kind: 'added', state })
+      expect(after([added], [added], 6000).lines).toEqual([])
     }
   })
 

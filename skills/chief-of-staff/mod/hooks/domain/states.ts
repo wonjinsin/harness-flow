@@ -84,8 +84,8 @@ type Kind = {
 }
 
 const ADDED: Record<string, Turn> = {
-  exited: turn('mine', 'Claude가 꺼졌어요', '그 pane에서 claude --resume으로 이어 가요', ORANGE, 3),
-  done: turn('over', '끝났어요', '남은 일이 없어요', GREEN),
+  exited: { ...BY_STATE.exited!, hint: '그 pane에서 claude --resume으로 이어 가요' },
+  done: { ...BY_STATE.done!, label: '끝났어요' },
 }
 
 const KINDS: Record<string, Kind> = {

@@ -74,7 +74,7 @@ const (
 // The states that are not a phase, and why a session waits or is done.
 const (
 	StateClosed    = "closed"
-	stateIdle      = "idle"
+	StateIdle      = "idle"
 	stateReady     = "ready"
 	stateReview    = "review"
 	stateExited    = "exited"
@@ -102,7 +102,7 @@ func (p Phase) IsReportable() bool {
 
 func (p Phase) isStage() bool { return p == Design || p == Build || p == InPull }
 
-// Session is one Claude session that cos opened. PaneID names it as long as cos remembers it.
+// Session is one Claude session on the board. PaneID names it as long as cos remembers it.
 type Session struct {
 	PaneID    string
 	Kind      Kind
@@ -203,7 +203,7 @@ func (s *Session) judge(status PaneStatus, now time.Time) (state, why string) {
 	case kinds[s.Kind].endsWithPull && s.Pulls.areOver():
 		return s.judgeOver()
 	case s.Phase == Working:
-		return stateIdle, ""
+		return StateIdle, ""
 	}
 	return string(s.Phase), ""
 }

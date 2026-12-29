@@ -294,12 +294,7 @@ func TestCheckouts_RemoveWorktree(t *testing.T) {
 func TestCheckouts_Locate(t *testing.T) {
 	t.Parallel()
 	_, repo := clone(t)
-	worktree := repo + "/.worktrees/fix"
-	run(t, repo, "worktree", "add", "-q", worktree)
-	outside, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	worktree, outside := addWorktree(t, repo, "fix").Folder, filepath.Dir(repo)
 	for _, folder := range []string{repo + "/docs", worktree + "/docs", outside + "/notes"} {
 		if err := os.Mkdir(folder, 0o700); err != nil {
 			t.Fatal(err)
