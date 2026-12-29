@@ -419,6 +419,7 @@ Project-local (`<project>/.claude/settings.json`) — use `$CLAUDE_PROJECT_DIR`,
 - **using-harness-flow** — entry point for the skill system, injected at session start
 - **writing-skills** — create, edit, and verify skills through evidence-based evaluations; revise owning rules in place, merge overlap and remove superseded sections instead of appending overrides. Skill-only work goes here directly, even with an approved spec, plan, or brief.
 - **llm-md-revise** — filters session learnings into a user-approved batch for the repository's canonical project instructions
+- **learn-from-pr** — reads the last week of pull request reviews with `gh`, turns comments that came up in two or more pull requests into at most five user-approved changes to the project instructions, and keeps lessons that are not a rule yet in `docs/pr-lessons/lessons.md`
 - **caveman** — ultra-compressed "caveman" response mode for token efficiency (pre-activated via `session-start-caveman.js`)
 - **i-have-adhd** — output shaped for a reader with ADHD: next action first, numbered steps, restated state, no tangents (pre-activated via `session-start-adhd.js`)
 
