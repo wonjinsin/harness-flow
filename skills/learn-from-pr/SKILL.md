@@ -30,7 +30,8 @@ post, push, or open a pull request.
 
 ## 2. Count
 
-Read the project's instruction files, and `docs/harness-flow/pr-lessons.md` when it
+Read the project's instruction files: `AGENTS.md`, `CLAUDE.md`, the rules folder, such
+as `.claude/rules/`, and `REVIEW.md`. Read `docs/pr-lessons/lessons.md` too when it
 exists. That file is the tally: lessons that are not a rule yet, with their pull
 requests.
 
@@ -72,8 +73,14 @@ Then fit it into the instruction files, in this order:
 2. Rewrite. When a line already covers part of the lesson, write that line again so
    that it says both, instead of appending a sentence to it. Keep its conditions,
    exceptions, and numbers.
-3. Add. Only when no line covers any of it, add one line to the most specific existing
-   file that loads for the affected code. Do not create a file or a section.
+3. Add. Only when no line covers any of it, add one line to an existing file. Do not
+   create a file or a section.
+   - A lesson for some paths only: the rules file that covers those paths.
+   - Any other lesson for writing code, or when no rules file covers the paths:
+     `CLAUDE.md`, or `AGENTS.md` when `CLAUDE.md` only imports it or does not exist.
+   - A lesson on how to review, such as what not to report: `REVIEW.md`. It loads only
+     in reviews, so it is the wrong place for what an author must know. Without a
+     `REVIEW.md`, list the line with the proposed checks.
 
 For each change that makes the text longer, say in one sentence what the added text
 prevents. If you cannot, drop the change. Then cut each added word without which a
@@ -90,6 +97,6 @@ shown. When there is no change to show, say so in one line. Do not commit.
 
 Do this after the answer, also when there was no change. Add the candidates that step
 3 left over, and a lesson seen once only when it would pass step 3 on its second
-sighting, as `- <lesson> | #<pr> <date>, #<pr> <date>`. Keep at most 25 lines, the
-likeliest to come back. Remove a line when its rule was applied, the user declined it,
-or its latest date is over 60 days old. Name what went in, and stop.
+sighting, as `- <lesson> | #<pr> <date>, #<pr> <date>`. Keep at most 25 lessons, the
+likeliest to come back. Remove a lesson when its rule was applied, the user declined
+it, or its latest date is over 60 days old. Name what went in, and stop.
