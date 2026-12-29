@@ -22,7 +22,9 @@ type rowView struct {
 	Title   string `json:"title"`
 	Note    string `json:"note"`
 	Session string `json:"session"`
-	Step    int    `json:"step"`
+	// Opener is the pane of the session that asked for this one, or "" when the main session did.
+	Opener string `json:"opener"`
+	Step   int    `json:"step"`
 	// Uncommitted counts the files a session with a worktree of its own has not committed.
 	Uncommitted int       `json:"uncommitted"`
 	Pulls       pullViews `json:"prs"`
@@ -44,6 +46,7 @@ func newRowViews(rows domain.Rows, now time.Time) rowViews {
 			Title:       row.Session.Title,
 			Note:        row.Session.Note,
 			Session:     row.Session.SessionID,
+			Opener:      row.Session.Opener,
 			Step:        row.Session.Step(),
 			Uncommitted: row.Session.Uncommitted,
 			Pulls:       newPullViews(row.Session.Pulls, now),

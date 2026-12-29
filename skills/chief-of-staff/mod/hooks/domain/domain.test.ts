@@ -17,6 +17,7 @@ const workerOf = (changes: Partial<Worker> = {}): Worker => ({
   number: 1,
   emoji: '🚀',
   state: 'working',
+  opener: '',
   ...changes,
 })
 
@@ -84,6 +85,15 @@ describe('card', () => {
     expect(card.title).toBe('로그인')
     expect(card.meta).toBe('요청 · web · 🚀 w1:p3')
     expect([card.turn.label, card.says, card.since, card.isTodo]).toEqual(['결정해 주세요', 'A로 할까요?', '1분째', true])
+  })
+
+  test('a card names the session that opened it by the number it has now', () => {
+    const opener = workerOf({ number: 3, pane: 'w1:p2' })
+    const metaOf = (workers: Worker[]) => cardOf(workerOf({ opener: 'w1:p2' }), 0, workers).meta
+    expect(metaOf([opener])).toBe('요청 · web · 🚀 w1:p3 · 3번에서 열림')
+    expect(metaOf([{ ...opener, number: null, state: 'closed' }])).toBe('요청 · web · 🚀 w1:p3 · 닫힌 세션에서 열림')
+    expect(metaOf([])).toBe('요청 · web · 🚀 w1:p3 · 닫힌 세션에서 열림')
+    expect(cardOf(opener, 0, [opener]).meta).toBe('요청 · web · 🚀 w1:p2')
   })
 
   test('files left behind and a merge that can be done are told in the report line', () => {

@@ -121,6 +121,8 @@ type Session struct {
 	// Why says what a waiting session waits for, or how a done one ended. It is empty when the session said it.
 	Why   string
 	Since time.Time
+	// Opener is the pane of the session that asked for this one. It is empty when that was not a session of cos.
+	Opener string
 }
 
 // NewSession makes a session that has not been given a pane yet.

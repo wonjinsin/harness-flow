@@ -37,7 +37,14 @@ type opening struct {
 type choose func(*domain.Ledger, domain.Panes) (*domain.Session, error)
 
 func (s *SessionService) open(ctx context.Context, o opening, opened inport.Opened) error {
-	session, resumed, err := s.place(ctx, o.caller, o.choose)
+	session, resumed, err := s.place(ctx, o.caller,
+		func(ledger *domain.Ledger, panes domain.Panes) (*domain.Session, error) {
+			session, err := o.choose(ledger, panes)
+			if err == nil {
+				ledger.MarkOpener(session, o.caller)
+			}
+			return session, err
+		})
 	if err != nil {
 		return err
 	}

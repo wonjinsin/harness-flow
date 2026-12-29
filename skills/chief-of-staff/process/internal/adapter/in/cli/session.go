@@ -205,5 +205,6 @@ func columns(row *domain.Row) []string {
 	for _, p := range s.Pulls {
 		urls = append(urls, p.URL)
 	}
-	return []string{number, s.PaneID, row.State, string(s.Kind), s.Repo, words, s.SessionID, strings.Join(urls, " ")}
+	return []string{number, s.PaneID, row.State, string(s.Kind), s.Repo, words, s.SessionID, strings.Join(urls, " "),
+		s.Opener}
 }

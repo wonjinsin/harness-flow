@@ -102,6 +102,7 @@ func fullSession() *domain.Session {
 		Phase: domain.Waiting, Stage: domain.Build, SessionID: "abc", ClosedAt: time.Unix(1000, 0),
 		State: "waiting", Why: "comments", Since: time.Unix(900, 0),
 		Told: map[string]bool{"ci abc": true, "c1": true}, ToldAt: time.Unix(950, 0), Uncommitted: 2,
+		Opener: "w1:p5",
 		Pulls: domain.Pulls{
 			{URL: "https://github.com/me/api/pull/1", State: domain.Unread},
 			{

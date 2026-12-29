@@ -105,6 +105,14 @@ func TestSessionService_Work(t *testing.T) {
 			t.Errorf("made %v", w.made)
 		}
 	})
+	t.Run("a resumed ticket belongs to the one who asked last", func(t *testing.T) {
+		w := newWorld(t)
+		closedWork(w, time.Hour).Opener = "w1:p5"
+		w.checkouts[fixFolder] = "fix/login"
+		if id, _, err := work(w); err != nil || w.ledger.Find(id).Opener != "" {
+			t.Errorf("opened by %q, %v; want nobody", w.ledger.Find(id).Opener, err)
+		}
+	})
 	t.Run("a resumed ticket also gets what the user said", func(t *testing.T) {
 		w := newWorld(t)
 		closedWork(w, time.Hour)

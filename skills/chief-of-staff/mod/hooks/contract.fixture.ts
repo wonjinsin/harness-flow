@@ -12,6 +12,7 @@ export const LIST = [
     "title": "<b> 로그인 & 세션",
     "note": "",
     "session": "abc",
+    "opener": "",
     "step": 3,
     "uncommitted": 2,
     "prs": [
@@ -57,6 +58,7 @@ export const LIST = [
     "title": "환율 문의",
     "note": "답변함",
     "session": "def",
+    "opener": "w1:p2",
     "step": 0,
     "uncommitted": 0,
     "prs": []

@@ -108,6 +108,14 @@ func TestSessionService_Reopen(t *testing.T) {
 			t.Errorf("remembered %+v", w.ledger.Sessions)
 		}
 	})
+	t.Run("a session that main reopens is still the one its opener opened", func(t *testing.T) {
+		w, old := closed(t)
+		w.ledger.Find(old).Opener = "w1:p5"
+		id, _ := reopen(w, old)
+		if got := w.ledger.Find(id).Opener; got != "w1:p5" {
+			t.Errorf("opened by %q; want w1:p5", got)
+		}
+	})
 	t.Run("reopen tells an asked session how to report again", func(t *testing.T) {
 		w, old := closed(t)
 		id, _ := reopen(w, old)

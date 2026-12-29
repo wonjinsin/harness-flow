@@ -32,8 +32,21 @@ func (l *Ledger) Add(paneID string, session *Session) {
 // Seat gives the session a new pane. A session that is opened again moves there and is closed no more.
 func (l *Ledger) Seat(paneID string, session *Session, now time.Time) {
 	l.Sessions = slices.DeleteFunc(l.Sessions, func(s *Session) bool { return s == session })
+	for _, s := range l.Sessions {
+		if s.Opener != "" && s.Opener == session.PaneID {
+			s.Opener = paneID
+		}
+	}
 	session.ClosedAt, session.State, session.Why, session.Since = time.Time{}, "", "", now
 	l.Add(paneID, session)
+}
+
+// MarkOpener remembers which session asked for this one: the one in the pane of the caller, if cos knows one there.
+func (l *Ledger) MarkOpener(session *Session, caller string) {
+	session.Opener = ""
+	if l.Find(caller) != nil {
+		session.Opener = caller
+	}
 }
 
 func (l *Ledger) Remove(paneID string) {

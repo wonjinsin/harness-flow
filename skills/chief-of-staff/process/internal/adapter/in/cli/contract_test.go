@@ -36,7 +36,8 @@ func (told) List(context.Context, string) (domain.Rows, error) {
 	}
 	ask := &domain.Session{
 		PaneID: "w1:p3", Kind: domain.Ask, Repo: "web", Title: "환율 문의", Note: "답변함", SessionID: "def",
-		Since: time.Unix(1797500000, 0),
+		Opener: "w1:p2",
+		Since:  time.Unix(1797500000, 0),
 	}
 	return domain.Rows{
 		{Number: 1, Emoji: "🚀", State: "waiting", Why: "comments", Session: work},

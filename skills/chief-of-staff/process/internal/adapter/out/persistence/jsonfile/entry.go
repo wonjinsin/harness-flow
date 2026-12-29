@@ -36,6 +36,7 @@ type entry struct {
 	State       string   `json:"state,omitempty"`
 	Why         string   `json:"why,omitempty"`
 	Since       int64    `json:"since,omitempty"`
+	Opener      string   `json:"opener,omitempty"`
 }
 
 type entries []*entry
@@ -62,6 +63,7 @@ func encode(ledger *domain.Ledger) ([]byte, error) {
 			State:       s.State,
 			Why:         s.Why,
 			Since:       epoch.Seconds(s.Since),
+			Opener:      s.Opener,
 		})
 	}
 	var text bytes.Buffer
@@ -97,6 +99,7 @@ func decode(text []byte) (*domain.Ledger, error) {
 			State:       e.State,
 			Why:         e.Why,
 			Since:       epoch.Time(e.Since),
+			Opener:      e.Opener,
 		})
 	}
 	return ledger, nil

@@ -84,6 +84,21 @@ func TestLedger_Seat(t *testing.T) {
 			t.Errorf("sessions %+v", l.Sessions)
 		}
 	})
+	t.Run("the sessions it opened follow it to the new pane", func(t *testing.T) {
+		l := ledgerOf("w1:p2", "w1:p3", "w1:p4")
+		l.Find("w1:p3").Opener = "w1:p2"
+		l.Seat("w1:p9", l.Find("w1:p2"), now)
+		if got := l.Find("w1:p3").Opener + l.Find("w1:p4").Opener; got != "w1:p9" {
+			t.Errorf("opened by %q; want w1:p9", got)
+		}
+	})
+	t.Run("a new session takes over no session that main opened", func(t *testing.T) {
+		l := ledgerOf("w1:p2")
+		l.Seat("w1:p9", newSession(domain.Ask), now)
+		if got := l.Find("w1:p2").Opener; got != "" {
+			t.Errorf("opened by %q; want nobody", got)
+		}
+	})
 }
 
 func TestSession_Close(t *testing.T) {
