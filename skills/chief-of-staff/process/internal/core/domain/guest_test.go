@@ -3,6 +3,7 @@ package domain_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"cos/internal/core/domain"
 )
@@ -118,17 +119,41 @@ func TestLedger_added(t *testing.T) {
 		}
 	})
 	t.Run("an added session is told once how to report", func(t *testing.T) {
-		l := withAdded()
-		news := l.News(domain.Panes{{ID: "w1:p5", Agent: "claude"}}, now)
-		if len(news) != 1 || news[0].SessionID != "id-w1:p5" || news[0].URL != "" {
+		l, open := withAdded(), domain.Panes{{ID: "w1:p5", Agent: "claude"}}
+		news := l.News(open, now)
+		if len(news) != 1 || news[0].SessionID != "id-w1:p5" || news[0].URL != "" || news[0].Needs[0].Kind != "report" {
 			t.Fatalf("News() = %+v", news)
 		}
 		s := l.Find("w1:p5")
-		checkNews(t, s, now, "report=report")
-		tellAll(s, now)
+		s.MarkTold([]string{news[0].Needs[0].ID}, now)
 		// Each look at GitHub makes anew what was told of the pull requests.
 		s.Look(domain.Pulls{}, now)
-		checkNews(t, s, now, "")
+		if news := l.News(open, now); len(news) != 0 {
+			t.Errorf("News() = %+v again", news)
+		}
+	})
+	t.Run("an added session that could not be told yet is not shown as working", func(t *testing.T) {
+		s := withAdded().Find("w1:p5")
+		s.Observe(&domain.Pane{ID: "w1:p5", Agent: "claude"}, now)
+		if s.State != "idle" {
+			t.Errorf("state %s; want idle", s.State)
+		}
+	})
+	t.Run("a new conversation in the pane of an added session starts afresh", func(t *testing.T) {
+		l, open := withAdded(), domain.Panes{{ID: "w1:p5", Agent: "claude", SessionID: "id-w1:p5"}}
+		s := l.Find("w1:p5")
+		s.MarkTold([]string{"report"}, now)
+		s.Report(domain.Done, "답변함")
+		l.Notice(open, now)
+		if len(l.News(open, now)) != 0 || s.Note != "답변함" {
+			t.Fatalf("the same conversation lost its report: %+v", s)
+		}
+		open[0].SessionID = "next"
+		l.Notice(open, now)
+		s.Observe(open[0], now.Add(time.Hour))
+		if len(l.News(open, now)) != 1 || s.Note != "" || s.State != "idle" {
+			t.Errorf("it goes on as %+v", s)
+		}
 	})
 	t.Run("news of its pull requests is not told to an added session", func(t *testing.T) {
 		s := ownerOf(domain.Added, pull())

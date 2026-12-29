@@ -23,7 +23,11 @@ func (s *SessionService) Add(ctx context.Context, cmd command.AddCommand) error 
 		if _, err := ledger.CheckNew(cmd.PaneID, screen.Panes); err != nil {
 			return err
 		}
-		session := domain.NewAdded(pane, repo, cmd.Title, time.Now())
+		now := time.Now()
+		if err := ledger.CheckConversation(pane, screen.Panes, now); err != nil {
+			return err
+		}
+		session := domain.NewAdded(pane, repo, cmd.Title, now)
 		session.Folder = folder
 		ledger.Add(cmd.PaneID, session)
 		return nil

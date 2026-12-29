@@ -19,7 +19,7 @@ func (s *SessionService) Main(ctx context.Context, cmd command.MainCommand) erro
 	}
 	// This process ends as it becomes Claude, so the pane is remembered before.
 	err = s.sessionRepository.Update(ctx, func(ledger *domain.Ledger) error {
-		ledger.MainPane = cmd.Caller
+		ledger.BecomeMain(cmd.Caller)
 		return nil
 	})
 	if err != nil {

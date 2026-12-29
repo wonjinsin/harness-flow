@@ -51,6 +51,18 @@ func TestSessionService_Add(t *testing.T) {
 			t.Errorf("remembered %v", w.ledger.Sessions)
 		}
 	})
+	t.Run("a conversation that cos can open again is not added as another session", func(t *testing.T) {
+		w := withUserPane(t)
+		closed := w.add("w9:p9", domain.Ask, func(s *domain.Session) {
+			s.SessionID, s.ClosedAt = "mine", time.Now().Add(-time.Hour)
+		})
+		checkError(t, addPane(w, userPane, ""), "still_ours",
+			"w1:p20 goes on with the session that cos closed in w9:p9: end it there and run `cos reopen w9:p9`")
+		closed.ClosedAt = time.Now().Add(-4 * 24 * time.Hour)
+		if err := addPane(w, userPane, ""); err != nil {
+			t.Errorf("Add() = %v; it cannot be opened again any more", err)
+		}
+	})
 	t.Run("close and reopen refuse an added session and leave its pane", func(t *testing.T) {
 		w := withUserPane(t)
 		first := ask(t, w, askFrom(mainPane))

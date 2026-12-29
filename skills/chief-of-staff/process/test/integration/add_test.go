@@ -3,8 +3,10 @@
 package integration_test
 
 import (
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 const userPane = "w1:p20"
@@ -52,6 +54,28 @@ func TestAdd(t *testing.T) {
 		equal(t, h.ok("remove", "1"), "")
 		equal(t, h.ok("list"), "")
 		equal(t, len(h.calls("pane", "close")), 0)
+	})
+	t.Run("a pane that becomes the main session goes off its board", func(t *testing.T) {
+		h := withUserPane(t)
+		h.ok("add", userPane)
+		h.env["HERDR_PANE_ID"] = userPane
+		h.typed("main")
+		equal(t, h.ok("list"), "")
+		contains(t, h.ok("list", "--others"), mainPane)
+	})
+	t.Run("the worktree of an added session stays when the repositories are behind a link", func(t *testing.T) {
+		h := withUserPane(t)
+		check(t, os.Symlink(h.repos, h.root+"/link"))
+		h.env["COS_REPOS_ROOT"] = h.root + "/link"
+		h.ok("close", h.ok("work", "api", "fix/login", h.request("fix it"), "login"))
+		h.age(4 * 24 * time.Hour)
+		worktree := h.repos + "/api/.worktrees/fix-login"
+		h.setHerdr(func(s *herdrState) { s.Tabs[1].Panes[0].Agent["foreground_cwd"] = worktree })
+		h.ok("add", userPane)
+		h.ok("clean")
+		if _, err := os.Stat(worktree); err != nil {
+			t.Errorf("the worktree is gone: %v", err)
+		}
 	})
 	t.Run("add takes no pane without a session of the user", func(t *testing.T) {
 		h := withUserPane(t)

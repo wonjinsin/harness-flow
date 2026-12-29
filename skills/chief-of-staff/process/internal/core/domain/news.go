@@ -71,10 +71,6 @@ type NewsList []*News
 
 // News stays until it was told. The comments of a reviewer who may still be writing wait.
 func (s *Session) News(now time.Time) NewsList {
-	if s.isGuest() && s.ToldAt.IsZero() {
-		needs := Needs{{ID: string(NeedsReport), Kind: NeedsReport}}
-		return NewsList{{PaneID: s.PaneID, SessionID: s.SessionID, Needs: needs}}
-	}
 	if !kinds[s.Kind].ownsPulls || s.Told == nil {
 		return nil
 	}
@@ -145,9 +141,14 @@ func (l *Ledger) PullsToAsk(panes Panes, now time.Time) []string {
 func (l *Ledger) News(panes Panes, now time.Time) NewsList {
 	news := NewsList{}
 	for _, s := range l.Sessions {
-		if panes.Find(s.PaneID) != nil && s.SessionID != "" {
-			news = append(news, s.News(now)...)
+		if panes.Find(s.PaneID) == nil || s.SessionID == "" {
+			continue
 		}
+		if s.isGuest() && s.ToldAt.IsZero() {
+			needs := Needs{{ID: string(NeedsReport), Kind: NeedsReport}}
+			news = append(news, &News{PaneID: s.PaneID, SessionID: s.SessionID, Needs: needs})
+		}
+		news = append(news, s.News(now)...)
 	}
 	return news
 }

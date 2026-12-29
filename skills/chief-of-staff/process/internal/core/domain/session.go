@@ -173,9 +173,14 @@ func (s *Session) Close(pane *Pane, now time.Time) {
 
 // Meet keeps the ID of the conversation in the pane. It is not there yet right after Claude started.
 func (s *Session) Meet(pane *Pane) {
-	if pane.SessionID != "" {
-		s.SessionID = pane.SessionID
+	if pane.SessionID == "" {
+		return
 	}
+	if s.isGuest() && s.SessionID != pane.SessionID {
+		// The user started another conversation there. It was not told how to report, and the last report is not its own.
+		s.ToldAt, s.Phase, s.Stage, s.Note = time.Time{}, Working, "", ""
+	}
+	s.SessionID = pane.SessionID
 }
 
 // Observe takes in what the terminal shows of an open session.

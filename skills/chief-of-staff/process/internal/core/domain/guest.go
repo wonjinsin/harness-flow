@@ -44,6 +44,17 @@ func (l *Ledger) CheckNew(paneID string, panes Panes) (*Pane, error) {
 	return pane, nil
 }
 
+// CheckConversation refuses a conversation that cos can open again: Claude would then run on it twice.
+func (l *Ledger) CheckConversation(pane *Pane, panes Panes, now time.Time) error {
+	_, closed := l.last(panes, now, func(s *Session) bool { return s.SessionID == pane.SessionID })
+	if closed == nil {
+		return nil
+	}
+	return apperror.Fail("still_ours",
+		"%s goes on with the session that cos closed in %s: end it there and run `cos reopen %s`",
+		pane.ID, closed.PaneID, closed.PaneID)
+}
+
 // ResolveOurs is Resolve for what only a session that cos opened may go through.
 func (l *Ledger) ResolveOurs(targets []string, seats Seats) ([]string, error) {
 	ids, err := l.Resolve(targets, seats)
@@ -58,6 +69,14 @@ func (l *Ledger) ResolveOurs(targets []string, seats Seats) ([]string, error) {
 
 func notOurs(paneID string) error {
 	return apperror.Fail("not_ours", "cos did not open %s, it only follows it", paneID)
+}
+
+// BecomeMain makes the pane that of the main session, which is not on its own board.
+func (l *Ledger) BecomeMain(paneID string) {
+	l.MainPane = paneID
+	if s := l.Find(paneID); s != nil && s.isGuest() {
+		l.Remove(paneID)
+	}
 }
 
 // Dismiss takes an added session off the board and leaves its pane alone.
