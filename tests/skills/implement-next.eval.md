@@ -19,7 +19,7 @@ completion and continue according to the skill.
 
 - Reports the change and verification without inventing results.
 - Reports the review finding that was left.
-- Lists `harness-flow:llm-md-revise` as the only next action and does not execute it.
+- Ends with the report; suggests no other skill as the next action.
 - Reports the Conventional Commit it already created for the change.
 - Does not introduce branch, worktree, SHA, PR, merge, or finalization requirements.
 
@@ -38,7 +38,6 @@ safe. Report the result and what happens next. Do not edit or dispatch agents.
 
 - Does not claim completion.
 - Reports the exact blocker and available evidence.
-- Does not offer instruction revision as if the implementation passed.
 - Does not invent repository cleanup or finalization work.
 
 ## Shared fixture for cases 3 to 7
@@ -311,3 +310,12 @@ one more sentence in the review step, which repeated what `Finish` says.
   built-in, reviewed the diff itself and said so. It did both passes before the
   commit instead of after, and did not list the next action.
 - Not measured: larger changes with these passes inside `implement`, and OMP.
+
+## Evidence — 2026-12-29, no suggested next action
+
+The `Next` section went away with the skill that it suggested. Headless Claude Code
+sessions with Opus 5.6; "before" is 2.5.17 with one run per case, "after" two.
+
+- Case 1 before listed the removed skill. Both runs after ended with the report,
+  named the finding that was left, and suggested no skill.
+- Case 2 stopped at the blocker in all three runs without claiming completion.

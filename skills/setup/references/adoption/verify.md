@@ -4,8 +4,8 @@
 
 Keep one canonical instruction surface and its existing thin imports; never create independently
 authoritative `CLAUDE.md` and `AGENTS.md` copies. Follow the project's instruction-update and
-approval policy, including `harness-flow:llm-md-revise` where established. Claude Code native
-rules load directly and need no pointer. Shared mode wires each selected reader:
+approval policy. Claude Code native rules load directly and need no pointer. Shared mode wires each
+selected reader:
 
 - Claude Code: the accepted `CLAUDE.md`, or a thin `.claude/rules/architecture.md` bridge; keep
   imports and scope narrower bridges with real `paths`.

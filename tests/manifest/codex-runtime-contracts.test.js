@@ -150,7 +150,7 @@ test('implementation tests each task and runs full verification last', () => {
   assert.match(implement, /focused tests[\s\S]*formatting[\s\S]*typechecking[\s\S]*full test suite/i);
   assert.match(implement, /every acceptance criterion/i);
   assert.match(implement, /verification commands and results/i);
-  assert.match(implement, /when blocked[\s\S]*do not list[\s\S]*Next/i);
+  assert.match(implement, /blocks\s+confident completion, stop and report the exact evidence/i);
   assert.doesNotMatch(
     implement,
     /commit SHA|BASE_SHA|TO_SHA|APPROVED_SHA|branch|worktree|finalization/i,
@@ -232,7 +232,6 @@ test('implementation simplifies, then reviews the whole change, before full veri
   const simplify = implement.indexOf('built-in `simplify`', lastUnit);
   const review = implement.indexOf('built-in `code-review`', lastUnit);
   const verification = implement.indexOf('full test suite once', lastUnit);
-  const next = implement.indexOf('## Next');
 
   assert.notEqual(lastUnit, -1, 'final steps must exist');
   assert.ok(lastUnit < simplify, 'simplify must run after the last unit');
@@ -240,8 +239,7 @@ test('implementation simplifies, then reviews the whole change, before full veri
   assert.ok(review < verification, 'full verification must cover both passes');
   assert.match(implement, /since the commit before the first unit/i);
   assert.match(implement, /harness has no such built-in skill[\s\S]*yourself[\s\S]*report/i);
-  assert.ok(implement.indexOf('harness-flow:llm-md-revise') > next, 'memory revision stays under Next');
-  assert.match(implement, /separate next action/i);
+  assert.doesNotMatch(implement, /^## Next/m);
   assert.doesNotMatch(implement, /always invoke|bounded review|correction review|review loop/i);
   assert.equal(fs.existsSync(path.join(ROOT, 'skills/implement/finish-reviewed-change.md')), false);
   assert.equal(fs.existsSync(path.join(ROOT, 'skills/implement/task-isolation.md')), false);
@@ -280,15 +278,20 @@ test('legacy finishing skill is removed from the runtime workflow', () => {
   assert.doesNotMatch(prCreator, /finishing-a-development-branch/);
 });
 
-test('project memory follows the existing canonical instruction surface safely', () => {
-  const memory = read('skills/llm-md-revise/SKILL.md');
+test('project-memory skill is removed and nothing points to it', () => {
+  assert.equal(fs.existsSync(path.join(ROOT, 'skills/llm-md-revise')), false);
+  for (const file of [
+    'AGENTS.md',
+    'README.md',
+    'skills/implement/SKILL.md',
+    'skills/setup/references/adoption/verify.md',
+  ]) {
+    assert.doesNotMatch(read(file), /llm-md-revise/, file);
+  }
+});
 
-  assert.match(memory, /existing canonical instruction surface/i);
-  assert.match(memory, /if none exists[\s\S]*active harness[\s\S]*uncertain[\s\S]*ask/i);
-  assert.match(memory, /thin import[\s\S]*real source file/i);
-  assert.match(memory, /active harness\s+reliably loads/i);
-  assert.match(memory, /never persist a secret|Secret \/ PII/i);
-  assert.doesNotMatch(memory, /\.codex|\.claude\/projects|\.jsonl/);
+test('CLAUDE.md only imports the canonical AGENTS.md', () => {
+  assert.equal(read('CLAUDE.md').trim(), '@AGENTS.md');
 });
 
 test('mechanical changes stay on canonical routing', () => {
@@ -320,29 +323,6 @@ test('invalidated bug fixes return evidence to systematic debugging', () => {
   assert.doesNotMatch(implement, /revert|reset|rebase|amend/i);
 });
 
-
-test('project-memory candidates keep compact evidence and approval rules', () => {
-  const memory = read('skills/llm-md-revise/SKILL.md');
-
-  assert.doesNotMatch(memory, /claude-md-improver/i);
-  assert.match(memory, /current session[\s\S]*branch diff/i);
-  assert.match(memory, /code-derivable[\s\S]*one-off[\s\S]*duplicate/i);
-  assert.match(memory, /ID \| durable reason \| target \| exact diff/i);
-  assert.match(memory, /apply only[\s\S]*selected/i);
-  assert.doesNotMatch(memory, /systematic-debugging`? Phase 4 verified/i);
-});
-
-test('project memory bounds root growth without implicit cleanup', () => {
-  const memory = read('skills/llm-md-revise/SKILL.md');
-
-  assert.match(memory, /resulting line count/i);
-  assert.match(memory, /200 lines or fewer[\s\S]*root/i);
-  assert.match(memory, /above 200 lines[\s\S]*new additions/i);
-  assert.match(memory, /smallest coherent\s+existing block[\s\S]*separate approval/i);
-  assert.match(memory, /reliable loading[\s\S]*priority/i);
-  assert.match(memory, /never reorganize unrelated existing instructions/i);
-});
-
 test('all local skill descriptions use the trigger-only entry form', () => {
   const skillDirs = fs.readdirSync(path.join(ROOT, 'skills'), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -370,28 +350,6 @@ test('condition waiting accepts valid falsy generic values', () => {
   assert.match(waiting, /0[\s\S]*empty string[\s\S]*false/i);
   assert.match(waiting, /waitFor\(\(\) => getResult\(\), 'result available'\)/);
   assert.match(waiting, /'DONE event'[\s\S]*'ready state'[\s\S]*'path exists'/);
-});
-
-test('post-review memory suggestion and canonical docs stay aligned', () => {
-  const memory = read('skills/llm-md-revise/SKILL.md');
-  const description = memory.match(/^description:\s*(.+)$/m)?.[1] ?? '';
-  const agents = read('AGENTS.md');
-  const readme = read('README.md');
-  const claude = read('CLAUDE.md');
-  const placementPath = path.join(ROOT, 'skills/llm-md-revise/references/placement-decision.md');
-  const examplesPath = path.join(ROOT, 'skills/llm-md-revise/references/examples.md');
-
-  assert.match(description, /^Use when the user chooses project-memory revision after a code review;/);
-  assert.doesNotMatch(description, /^Use when a code review is complete;/);
-  assert.match(memory, /after a completed code review[\s\S]*branch diff/i);
-  assert.match(memory, /if no candidates remain[\s\S]*report[\s\S]*stop/i);
-  assert.match(agents, /Next[^\n]*suggests `llm-md-revise`/i);
-  assert.match(readme, /FINAL -. "Next" .-> LMR/);
-  assert.doesNotMatch(memory, /before[^\n]*review range|approved edits enter the branch before review/i);
-  assert.equal(claude.trim(), '@AGENTS.md');
-  assert.ok(memory.split(/\r?\n/).length <= 80, 'llm-md-revise must stay at or below 80 lines');
-  assert.equal(fs.existsSync(placementPath), false);
-  assert.equal(fs.existsSync(examplesPath), false);
 });
 
 test('caveman lite keeps articles while stronger modes may drop them', () => {

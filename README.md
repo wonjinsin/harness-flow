@@ -2,7 +2,7 @@
 
 ## Overview
 
-> A cross-harness plugin that provides the same workflow in Claude Code, Codex, and OMP. Feature work flows through design → planning → TDD, with a final simplify and code-review pass, and durable-memory capture offered as an explicit next action. Bug fixes flow through root-cause investigation → regression test → minimal correction.
+> A cross-harness plugin that provides the same workflow in Claude Code, Codex, and OMP. Feature work flows through design → planning → TDD with a final simplify and code-review pass. Bug fixes flow through root-cause investigation → regression test → minimal correction.
 
 ### Problems it solves
 
@@ -14,7 +14,6 @@
 
 - Agrees the approach through dialogue before coding — a spec (then a plan) only when the work is large enough, with no forced spec gate
 - Keeps `implement` focused on settled scope: TDD, a `deslop` pass, and a Conventional Commit per small checkable unit, then one `simplify` and one `code-review` over the whole change, full verification, and acceptance criteria at the end
-- Suggests `llm-md-revise` as a separate next action after implementation
 
 ### Who it's for
 
@@ -59,11 +58,6 @@ flowchart LR
         IMPL -- "after the last unit" --> FINAL
     end
 
-    subgraph NEXT [suggested next action]
-        direction LR
-        LMR(["llm-md-revise"])
-    end
-
     REQ(["user request"]) --> UHF(["using-harness-flow"])
     UHF -- "feature / refactor" --> BS
     UHF -- "codebase research /<br/>technical report" --> BS
@@ -75,23 +69,18 @@ flowchart LR
     SD -- "confirmed + explicit<br/>plan request" --> WP
     SD -- "confirmed + no<br/>plan request" --> IMPL
 
-    FINAL -. "Next" .-> LMR
-
     classDef entry fill:#eceff1,stroke:#607d8b,color:#263238
     classDef design fill:#e3f2fd,stroke:#64b5f6,color:#0d47a1
     classDef build fill:#e8f5e9,stroke:#81c784,color:#1b5e20
-    classDef ship fill:#fff3e0,stroke:#ffb74d,color:#e65100
     classDef debug fill:#ffebee,stroke:#e57373,color:#b71c1c
 
     class REQ,UHF entry
     class BS,SPEC,WP design
     class TDD,IMPL,DESLOP,FINAL build
-    class LMR ship
     class SD debug
 
     style DESIGN fill:none,stroke:#64b5f6,stroke-dasharray:4 4
     style BUILD fill:none,stroke:#81c784,stroke-dasharray:4 4
-    style NEXT fill:none,stroke:#ffb74d,stroke-dasharray:4 4
 ```
 
 1. **using-harness-flow** — injected at session start. Forces the agent to first ask "which skill applies here?"
@@ -105,7 +94,6 @@ flowchart LR
    - 4-2. **deslop** — removes AI-generated slop from the unit's uncommitted changes before each commit.
    - 4-3. **simplify** — the harness's built-in skill, run once over everything the work committed; its cleanups get their own commit.
    - 4-4. **code-review** — the harness's built-in skill, run once over the same range; confirmed defects are fixed and committed, and the other findings go into the report. A harness without these two built-ins does the same passes itself.
-   - **Next: llm-md-revise** — proposes durable project-instruction updates for user approval.
 
 > **Mechanical work is not a routing exception.** Keep `brainstorming` proportional
 > — a behavior-preserving move or rename normally needs only a short agreed brief —
@@ -418,7 +406,6 @@ Project-local (`<project>/.claude/settings.json`) — use `$CLAUDE_PROJECT_DIR`,
 
 - **using-harness-flow** — entry point for the skill system, injected at session start
 - **writing-skills** — create, edit, and verify skills through evidence-based evaluations; revise owning rules in place, merge overlap and remove superseded sections instead of appending overrides. Skill-only work goes here directly, even with an approved spec, plan, or brief.
-- **llm-md-revise** — filters session learnings into a user-approved batch for the repository's canonical project instructions
 - **learn-from-pr** — reads the last week of pull request reviews with `gh`, turns comments that came up in two or more pull requests into at most five user-approved changes to the project instructions, and keeps lessons that are not a rule yet in `docs/pr-lessons/lessons.md`
 - **caveman** — ultra-compressed "caveman" response mode for token efficiency (pre-activated via `session-start-caveman.js`)
 - **i-have-adhd** — output shaped for a reader with ADHD: next action first, numbered steps, restated state, no tangents (pre-activated via `session-start-adhd.js`)
@@ -439,8 +426,6 @@ copyright notices and the full license text are consolidated in
 - [cursor/plugins](https://github.com/cursor/plugins) `pstack` (MIT, © 2026 Lauren Tan) — `implement` uses its rule for ordering work as small checkable units, and `review-pr` takes its checklists and its rules for judging findings from the rubric and the lead judgment text of `interrogate`, shortened.
 - [cursor/plugins](https://github.com/cursor/plugins) `thermos` (MIT, © 2026 Cursor) — the two reviewers of `review-pr` are based on `thermo-nuclear-review` and `thermo-nuclear-code-quality-review`, shortened.
 - [jha0313/skills_repo](https://github.com/jha0313/skills_repo) `pr-review-lite` (MIT, © 2026 PR Review Lite contributors) — `review-pr` adapts its signal-style comment layout.
-
-The `llm-md-revise` skill is original to this repository and is not derived from any upstream work.
 
 ---
 

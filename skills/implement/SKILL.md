@@ -56,14 +56,7 @@ confident completion, stop and report the exact evidence. Return an invalidated
 root-cause hypothesis to `harness-flow:systematic-debugging` instead of layering
 on a speculative fix.
 
-When blocked, stop after reporting the evidence; do not list the `Next` action.
-
 ## Finish
 
 Report what changed, the review findings you fixed and the ones you left,
 verification commands and results, and any remaining limits.
-
-## Next
-
-This is a separate next action, not a step owned by `implement`: use
-`harness-flow:llm-md-revise` to capture durable project guidance.
