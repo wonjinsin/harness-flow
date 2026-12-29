@@ -4,6 +4,7 @@ package integration_test
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -63,18 +64,26 @@ func TestAdd(t *testing.T) {
 		equal(t, h.ok("list"), "")
 		contains(t, h.ok("list", "--others"), mainPane)
 	})
-	t.Run("the worktree of an added session stays when the repositories are behind a link", func(t *testing.T) {
-		h := withUserPane(t)
-		check(t, os.Symlink(h.repos, h.root+"/link"))
-		h.env["COS_REPOS_ROOT"] = h.root + "/link"
-		h.ok("close", h.ok("work", "api", "fix/login", h.request("fix it"), "login"))
-		h.age(4 * 24 * time.Hour)
-		worktree := h.repos + "/api/.worktrees/fix-login"
-		h.setHerdr(func(s *herdrState) { s.Tabs[1].Panes[0].Agent["foreground_cwd"] = worktree })
-		h.ok("add", userPane)
-		h.ok("clean")
-		if _, err := os.Stat(worktree); err != nil {
-			t.Errorf("the worktree is gone: %v", err)
+	t.Run("a worktree that the user is in stays, by whatever path the repository is known", func(t *testing.T) {
+		for _, link := range [][2]string{{"", "/link"}, {"/api", "/link/api"}} {
+			h := withUserPane(t)
+			check(t, os.MkdirAll(filepath.Dir(h.root+link[1]), 0o700))
+			check(t, os.Symlink(h.repos+link[0], h.root+link[1]))
+			h.env["COS_REPOS_ROOT"] = h.root + "/link"
+			h.ok("close", h.ok("work", "api", "fix/login", h.request("fix it"), "login"))
+			h.age(4 * 24 * time.Hour)
+			h.ok("add", userPane)
+			worktree := h.repos + "/api/.worktrees/fix-login"
+			h.setHerdr(func(s *herdrState) { s.Tabs[1].Panes[0].Agent["foreground_cwd"] = worktree + "/docs" })
+			h.ok("clean")
+			if _, err := os.Stat(worktree); err != nil {
+				t.Errorf("behind %s the worktree is gone: %v", link[1], err)
+			}
+			h.setHerdr(func(s *herdrState) { s.Tabs[1].Panes[0].Agent["foreground_cwd"] = h.repos })
+			h.ok("clean")
+			if _, err := os.Stat(worktree); err == nil {
+				t.Errorf("behind %s the worktree stays when nobody is in it", link[1])
+			}
 		}
 	})
 	t.Run("add takes no pane without a session of the user", func(t *testing.T) {

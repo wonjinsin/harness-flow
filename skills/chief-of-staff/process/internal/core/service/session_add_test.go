@@ -3,10 +3,10 @@ package service_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	"cos/internal/core/domain"
 	"cos/internal/core/port/in/command"
+	"cos/internal/pkg/apperror"
 )
 
 const userPane = "w1:p20"
@@ -33,10 +33,10 @@ func TestSessionService_Add(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := w.ledger.Find(userPane)
-		if s == nil || s.Kind != domain.Added || s.Title != "탭 닫기" || s.SessionID != "mine" {
+		if s == nil || s.Kind != domain.Added || s.SessionID != "mine" {
 			t.Fatalf("remembered %+v", s)
 		}
-		if s.Repo != "repo of /repos/ovis" || s.Folder != "top of /repos/ovis" || s.HasWorktree() {
+		if s.Repo != "repo of /repos/ovis" || s.HasWorktree() {
 			t.Errorf("it works in %+v", s)
 		}
 		if len(w.started)+len(w.prompts) != 0 || len(w.paneIDs()) != 2 {
@@ -51,17 +51,29 @@ func TestSessionService_Add(t *testing.T) {
 			t.Errorf("remembered %v", w.ledger.Sessions)
 		}
 	})
-	t.Run("a conversation that cos can open again is not added as another session", func(t *testing.T) {
+	t.Run("a session whose repository cannot be read is not added", func(t *testing.T) {
 		w := withUserPane(t)
-		closed := w.add("w9:p9", domain.Ask, func(s *domain.Session) {
-			s.SessionID, s.ClosedAt = "mine", time.Now().Add(-time.Hour)
-		})
-		checkError(t, addPane(w, userPane, ""), "still_ours",
-			"w1:p20 goes on with the session that cos closed in w9:p9: end it there and run `cos reopen w9:p9`")
-		closed.ClosedAt = time.Now().Add(-4 * 24 * time.Hour)
-		if err := addPane(w, userPane, ""); err != nil {
-			t.Errorf("Add() = %v; it cannot be opened again any more", err)
+		w.refuses["repo"] = apperror.Fail("program_failed", "git: too slow")
+		checkError(t, addPane(w, userPane, ""), "program_failed", "git: too slow")
+		if len(w.ledger.Sessions) != 0 {
+			t.Errorf("remembered %v", w.ledger.Sessions)
 		}
+	})
+	t.Run("the board names the repository that an added session moved to", func(t *testing.T) {
+		w := withUserPane(t)
+		_ = addPane(w, userPane, "")
+		check := func(want string) {
+			t.Helper()
+			if _, _, err := w.service().Check(ctx); err != nil || w.ledger.Find(userPane).Repo != want {
+				t.Errorf("Check() = %v; it is in %s, want %s", err, w.ledger.Find(userPane).Repo, want)
+			}
+		}
+		w.agents[userPane].Folder = "/repos/web"
+		check("repo of /repos/web")
+		w.agents[userPane].Folder, w.refuses["repo"] = "/repos/api", apperror.Fail("program_failed", "git: too slow")
+		check("repo of /repos/web")
+		w.refuses["repo"], w.agents[userPane].Agent = nil, ""
+		check("repo of /repos/web")
 	})
 	t.Run("close and reopen refuse an added session and leave its pane", func(t *testing.T) {
 		w := withUserPane(t)
@@ -75,16 +87,6 @@ func TestSessionService_Add(t *testing.T) {
 		delete(w.tabOf(userPane).rects, userPane)
 		_, err = reopen(w, userPane)
 		checkError(t, err, "not_ours", "cos did not open w1:p20, it only follows it")
-	})
-	t.Run("a worktree that an added session is in is not removed", func(t *testing.T) {
-		w := withUserPane(t)
-		closedWork(w, 4*24*time.Hour)
-		w.checkouts[fixFolder] = "fix/login"
-		_ = addPane(w, userPane, "")
-		w.ledger.Find(userPane).Folder = fixFolder
-		if err := w.service().Clean(ctx); err != nil || w.checkouts[fixFolder] == "" {
-			t.Errorf("Clean() = %v; left %v", err, w.checkouts)
-		}
 	})
 	t.Run("the user can go to an added session", func(t *testing.T) {
 		w := withUserPane(t)

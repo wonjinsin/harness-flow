@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -219,8 +218,7 @@ func (c *CLI) listOthers(ctx context.Context) error {
 		return err
 	}
 	for _, pane := range others {
-		status := cmp.Or(string(pane.Status), domain.StateIdle)
-		c.say(strings.Join([]string{pane.ID, status, pane.Folder, oneline.Of(pane.Title), pane.SessionID}, "\t"))
+		c.say(strings.Join([]string{pane.ID, pane.State(), pane.Folder, oneline.Of(pane.Title), pane.SessionID}, "\t"))
 	}
 	return nil
 }
@@ -236,8 +234,8 @@ func columns(row *domain.Row) []string {
 	if row.Number > 0 {
 		number = strconv.Itoa(row.Number)
 	}
-	words := s.Title
-	if s.Note != "" && s.Note != s.Title {
+	words := row.Title
+	if s.Note != "" && s.Note != row.Title {
 		words = strings.TrimPrefix(words+" · "+s.Note, " · ")
 	}
 	var urls []string

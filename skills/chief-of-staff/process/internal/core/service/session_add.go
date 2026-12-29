@@ -17,19 +17,16 @@ func (s *SessionService) Add(ctx context.Context, cmd command.AddCommand) error 
 	if err != nil {
 		return err
 	}
-	repo, folder := s.checkouts.Locate(ctx, pane.Folder)
+	repo, err := s.checkouts.RepoOf(ctx, pane.Folder)
+	if err != nil {
+		return err
+	}
 	return s.sessionRepository.Update(ctx, func(ledger *domain.Ledger) error {
 		// It may have been added since.
 		if _, err := ledger.CheckNew(cmd.PaneID, screen.Panes); err != nil {
 			return err
 		}
-		now := time.Now()
-		if err := ledger.CheckConversation(pane, screen.Panes, now); err != nil {
-			return err
-		}
-		session := domain.NewAdded(pane, repo, cmd.Title, now)
-		session.Folder = folder
-		ledger.Add(cmd.PaneID, session)
+		ledger.Add(cmd.PaneID, domain.NewAdded(pane, repo, cmd.Title, time.Now()))
 		return nil
 	})
 }

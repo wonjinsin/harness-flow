@@ -1,23 +1,45 @@
 package domain
 
 import (
-	"cmp"
 	"slices"
 	"time"
 
 	"cos/internal/pkg/apperror"
 )
 
-const claude = "claude"
-
-// NewAdded makes a session of the Claude that the user opened in the pane.
+// NewAdded makes a session of the Claude that the user opened in the pane. Without a title the board shows that of the
+// terminal.
 func NewAdded(pane *Pane, repo, title string, now time.Time) *Session {
-	s := NewSession(Added, repo, cmp.Or(title, pane.Title), now)
+	s := NewSession(Added, repo, title, now)
 	s.Meet(pane)
 	return s
 }
 
 func (s *Session) isGuest() bool { return kinds[s.Kind].isGuest }
+
+// startOver forgets the conversation that was in the pane of an added session: the user started another one there.
+func (s *Session) startOver() {
+	*s = Session{PaneID: s.PaneID, Kind: s.Kind, Repo: s.Repo, Phase: Working, Since: s.Since}
+}
+
+// reportNeed is what an added session has to hear once, as it was started without the rules of cos. The ID names the
+// conversation: what another one in the pane heard does not count.
+func (s *Session) reportNeed() *Need {
+	return &Need{ID: string(NeedsReport) + " " + s.SessionID, Kind: NeedsReport}
+}
+
+func (s *Session) knowsHowToReport() bool { return !s.isGuest() || !s.ToldAt.IsZero() }
+
+// Guests returns the panes of the added sessions in which Claude runs.
+func (l *Ledger) Guests(panes Panes) Panes {
+	guests := Panes{}
+	for _, p := range panes {
+		if s := l.Find(p.ID); s != nil && s.isGuest() && p.hasClaude() {
+			guests = append(guests, p)
+		}
+	}
+	return guests
+}
 
 // Others returns the panes of the sessions that can be added.
 func (l *Ledger) Others(panes Panes) Panes {
@@ -38,21 +60,10 @@ func (l *Ledger) CheckNew(paneID string, panes Panes) (*Pane, error) {
 		return nil, apperror.Fail("main_session", "%s is the main session", paneID)
 	case l.Find(paneID) != nil:
 		return nil, apperror.Fail("on_board", "%s is on the board already", paneID)
-	case pane == nil || pane.Agent != claude:
+	case pane == nil || !pane.hasClaude():
 		return nil, apperror.Fail("no_claude", "no Claude runs in %s", paneID)
 	}
 	return pane, nil
-}
-
-// CheckConversation refuses a conversation that cos can open again: Claude would then run on it twice.
-func (l *Ledger) CheckConversation(pane *Pane, panes Panes, now time.Time) error {
-	_, closed := l.last(panes, now, func(s *Session) bool { return s.SessionID == pane.SessionID })
-	if closed == nil {
-		return nil
-	}
-	return apperror.Fail("still_ours",
-		"%s goes on with the session that cos closed in %s: end it there and run `cos reopen %s`",
-		pane.ID, closed.PaneID, closed.PaneID)
 }
 
 // ResolveOurs is Resolve for what only a session that cos opened may go through.

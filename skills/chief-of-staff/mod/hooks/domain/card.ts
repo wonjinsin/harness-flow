@@ -89,12 +89,12 @@ export function stepsOf({ step, prs }: Worker): Step[] {
   })
 }
 
-/** Which session asked for this one, by the number the board shows it with now. */
+/** Which session asked for this one, by the number it has now. One that is closed or off the board has none. */
 function openedBy({ opener }: Worker, all: Worker[]): string {
   if (opener === '') return ''
   const by = all.find(one => one.pane === opener && isOpen(one))
 
-  return by ? `${by.number}번에서 열림` : '닫힌 세션에서 열림'
+  return by ? `${by.number}번에서 열림` : '다른 세션에서 열림'
 }
 
 export function cardOf(worker: Worker, now: number, all: Worker[]): Card {

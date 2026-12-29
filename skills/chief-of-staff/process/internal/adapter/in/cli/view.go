@@ -43,7 +43,7 @@ func newRowViews(rows domain.Rows, now time.Time) rowViews {
 			Since:       epoch.Seconds(row.Session.Since),
 			Kind:        string(row.Session.Kind),
 			Repo:        row.Session.Repo,
-			Title:       row.Session.Title,
+			Title:       row.Title,
 			Note:        row.Session.Note,
 			Session:     row.Session.SessionID,
 			Opener:      row.Session.Opener,

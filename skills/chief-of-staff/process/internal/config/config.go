@@ -34,16 +34,11 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, apperror.Wrap(err, "no_binary", "cos cannot find itself")
 	}
-	reposRoot := os.Getenv("COS_REPOS_ROOT")
-	// git names real folders, and they are compared with those below the root. The real folder of "" would be ".".
-	if real, err := filepath.EvalSymlinks(reposRoot); err == nil && reposRoot != "" {
-		reposRoot = real
-	}
 	return Config{
 		Caller:      os.Getenv("HERDR_PANE_ID"),
 		HerdrSocket: os.Getenv("HERDR_SOCKET_PATH"),
 		StateFolder: filepath.Join(home, ".local", "state", "cos"),
-		ReposRoot:   reposRoot,
+		ReposRoot:   os.Getenv("COS_REPOS_ROOT"),
 		SkillFolder: filepath.Dir(filepath.Dir(filepath.Dir(binary))),
 	}, nil
 }

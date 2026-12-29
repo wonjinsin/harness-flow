@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"cos/internal/pkg/apperror"
 	"cos/internal/pkg/oneline"
 )
 
@@ -74,7 +75,7 @@ const (
 // The states that are not a phase, and why a session waits or is done.
 const (
 	StateClosed    = "closed"
-	StateIdle      = "idle"
+	stateIdle      = "idle"
 	stateReady     = "ready"
 	stateReview    = "review"
 	stateExited    = "exited"
@@ -171,16 +172,26 @@ func (s *Session) Close(pane *Pane, now time.Time) {
 	}
 }
 
-// Meet keeps the ID of the conversation in the pane. It is not there yet right after Claude started.
+// Meet keeps the ID of the conversation in the pane. It is not there yet right after Claude started, and that of
+// another program names nothing that Claude can go on with.
 func (s *Session) Meet(pane *Pane) {
-	if pane.SessionID == "" {
+	if pane.SessionID == "" || pane.Agent != "" && !pane.hasClaude() {
 		return
 	}
-	if s.isGuest() && s.SessionID != pane.SessionID {
-		// The user started another conversation there. It was not told how to report, and the last report is not its own.
-		s.ToldAt, s.Phase, s.Stage, s.Note = time.Time{}, Working, "", ""
+	if s.isGuest() && s.SessionID != "" && s.SessionID != pane.SessionID {
+		s.startOver()
 	}
 	s.SessionID = pane.SessionID
+}
+
+// CheckResume refuses to open a conversation that the user went on with in another pane: Claude would run on it twice.
+func (s *Session) CheckResume(panes Panes) error {
+	for _, p := range panes {
+		if s.SessionID != "" && s.SessionID == p.SessionID && p.hasClaude() {
+			return apperror.Fail("goes_on", "the session of %s goes on in %s: end it there first", s.PaneID, p.ID)
+		}
+	}
+	return nil
 }
 
 // Observe takes in what the terminal shows of an open session.
@@ -208,7 +219,7 @@ func (s *Session) judge(status PaneStatus, now time.Time) (state, why string) {
 	case kinds[s.Kind].endsWithPull && s.Pulls.areOver():
 		return s.judgeOver()
 	case s.Phase == Working:
-		return StateIdle, ""
+		return stateIdle, ""
 	}
 	return string(s.Phase), ""
 }

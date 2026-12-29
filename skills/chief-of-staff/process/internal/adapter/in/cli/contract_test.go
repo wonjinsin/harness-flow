@@ -40,8 +40,8 @@ func (told) List(context.Context, string) (domain.Rows, error) {
 		Since:  time.Unix(1797500000, 0),
 	}
 	return domain.Rows{
-		{Number: 1, Emoji: "🚀", State: "waiting", Why: "comments", Session: work},
-		{State: "closed", Session: ask},
+		{Number: 1, Emoji: "🚀", State: "waiting", Why: "comments", Title: work.Title, Session: work},
+		{State: "closed", Title: ask.Title, Session: ask},
 	}, nil
 }
 

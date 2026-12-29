@@ -47,15 +47,24 @@ func TestLedger_Others(t *testing.T) {
 
 func TestNewAdded(t *testing.T) {
 	t.Parallel()
-	pane := &domain.Pane{ID: "w1:p6", SessionID: "abc", Title: "탭 닫기"}
-	t.Run("without a title it is named as the terminal names it", func(t *testing.T) {
-		if s := domain.NewAdded(pane, "ovis", "", now); s.Title != "탭 닫기" || s.Repo != "ovis" || s.SessionID != "abc" {
-			t.Errorf("NewAdded() = %+v", s)
+	titleOf := func(title string, pane *domain.Pane) string {
+		l := &domain.Ledger{}
+		l.Add(pane.ID, domain.NewAdded(pane, "ovis", title, now))
+		return l.Observe(domain.Panes{pane}, domain.Seats{pane.ID: {}}, now)[0].Title
+	}
+	t.Run("without a title it is named as the terminal names it now", func(t *testing.T) {
+		pane := &domain.Pane{ID: "w1:p6", Agent: "claude", SessionID: "abc", Title: "탭 닫기"}
+		if got := titleOf("", pane); got != "탭 닫기" {
+			t.Errorf("title %q", got)
 		}
 	})
-	t.Run("the title of the user comes first", func(t *testing.T) {
-		if s := domain.NewAdded(pane, "ovis", "왼쪽 탭", now); s.Title != "왼쪽 탭" {
-			t.Errorf("title %q", s.Title)
+	t.Run("the title of the user comes first, also before the conversation has an id", func(t *testing.T) {
+		pane := &domain.Pane{ID: "w1:p6", Agent: "claude", Title: "탭 닫기"}
+		s := domain.NewAdded(pane, "ovis", "왼쪽 탭", now)
+		pane.SessionID = "abc"
+		s.Meet(pane)
+		if s.Title != "왼쪽 탭" || s.Repo != "ovis" || s.SessionID != "abc" {
+			t.Errorf("it is %+v", s)
 		}
 	})
 }
@@ -142,7 +151,8 @@ func TestLedger_added(t *testing.T) {
 	t.Run("a new conversation in the pane of an added session starts afresh", func(t *testing.T) {
 		l, open := withAdded(), domain.Panes{{ID: "w1:p5", Agent: "claude", SessionID: "id-w1:p5"}}
 		s := l.Find("w1:p5")
-		s.MarkTold([]string{"report"}, now)
+		s.OwnPulls([]string{"https://github.com/me/api/pull/1"})
+		s.MarkTold([]string{l.News(open, now)[0].Needs[0].ID}, now)
 		s.Report(domain.Done, "답변함")
 		l.Notice(open, now)
 		if len(l.News(open, now)) != 0 || s.Note != "답변함" {
@@ -151,8 +161,25 @@ func TestLedger_added(t *testing.T) {
 		open[0].SessionID = "next"
 		l.Notice(open, now)
 		s.Observe(open[0], now.Add(time.Hour))
-		if len(l.News(open, now)) != 1 || s.Note != "" || s.State != "idle" {
+		if len(l.News(open, now)) != 1 || s.Note+s.Title != "" || len(s.Pulls) != 0 || s.State != "idle" {
 			t.Errorf("it goes on as %+v", s)
+		}
+	})
+	t.Run("what the last conversation was told does not count for a new one", func(t *testing.T) {
+		l, open := withAdded(), domain.Panes{{ID: "w1:p5", Agent: "claude", SessionID: "id-w1:p5"}}
+		sent := l.News(open, now)[0].Needs[0].ID
+		open[0].SessionID = "next"
+		l.Notice(open, now)
+		l.Find("w1:p5").MarkTold([]string{sent}, now)
+		if len(l.News(open, now)) != 1 {
+			t.Error("nobody tells it how to report")
+		}
+	})
+	t.Run("another program in the pane is not the session", func(t *testing.T) {
+		l, open := withAdded(), domain.Panes{{ID: "w1:p5", Agent: "codex", Status: domain.PaneWorking, SessionID: "other"}}
+		rows := l.Observe(open, domain.Seats{"w1:p5": {}}, now.Add(time.Hour))
+		if rows[0].State != "exited" || rows[0].Session.SessionID != "id-w1:p5" {
+			t.Errorf("Observe() = %+v of %+v", rows[0], rows[0].Session)
 		}
 	})
 	t.Run("news of its pull requests is not told to an added session", func(t *testing.T) {

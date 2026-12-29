@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,11 +145,15 @@ func (w *world) Find(_ context.Context, repo string) (string, error) {
 
 func (w *world) FindOwn(context.Context) (string, error) { return "/repos/tool", nil }
 
-func (w *world) Locate(_ context.Context, folder string) (repo, top string) {
+func (w *world) RepoOf(_ context.Context, folder string) (string, error) {
 	if w.isLocked {
 		w.t.Error("git is asked under the ledger lock")
 	}
-	return "repo of " + folder, "top of " + folder
+	return "repo of " + folder, w.refuses["repo"]
+}
+
+func (w *world) IsWithin(_ context.Context, folder, top string) bool {
+	return strings.HasPrefix(folder, top)
 }
 
 func (w *world) HasCheckout(_ context.Context, folder string) bool { return w.checkouts[folder] != "" }

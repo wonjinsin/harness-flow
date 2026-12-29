@@ -92,6 +92,14 @@ func TestLedger_Seat(t *testing.T) {
 			t.Errorf("opened by %q; want w1:p9", got)
 		}
 	})
+	t.Run("the main session is no opener, also in a pane where another session was", func(t *testing.T) {
+		l := ledgerOf("w1:p2")
+		l.BecomeMain("w1:p2")
+		s := newSession(domain.Ask)
+		if l.MarkOpener(s, "w1:p2"); s.Opener != "" {
+			t.Errorf("opened by %q; want nobody", s.Opener)
+		}
+	})
 	t.Run("a new session takes over no session that main opened", func(t *testing.T) {
 		l := ledgerOf("w1:p2")
 		l.Seat("w1:p9", newSession(domain.Ask), now)

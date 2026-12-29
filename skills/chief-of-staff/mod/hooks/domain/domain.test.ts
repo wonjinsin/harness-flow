@@ -91,8 +91,8 @@ describe('card', () => {
     const opener = workerOf({ number: 3, pane: 'w1:p2' })
     const metaOf = (workers: Worker[]) => cardOf(workerOf({ opener: 'w1:p2' }), 0, workers).meta
     expect(metaOf([opener])).toBe('요청 · web · 🚀 w1:p3 · 3번에서 열림')
-    expect(metaOf([{ ...opener, number: null, state: 'closed' }])).toBe('요청 · web · 🚀 w1:p3 · 닫힌 세션에서 열림')
-    expect(metaOf([])).toBe('요청 · web · 🚀 w1:p3 · 닫힌 세션에서 열림')
+    expect(metaOf([{ ...opener, number: null, state: 'closed' }])).toBe('요청 · web · 🚀 w1:p3 · 다른 세션에서 열림')
+    expect(metaOf([])).toBe('요청 · web · 🚀 w1:p3 · 다른 세션에서 열림')
     expect(cardOf(opener, 0, [opener]).meta).toBe('요청 · web · 🚀 w1:p2')
   })
 

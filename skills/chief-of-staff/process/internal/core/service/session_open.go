@@ -89,6 +89,9 @@ func (s *SessionService) place(ctx context.Context, caller string, choose choose
 		if session, err = choose(ledger, screen.Panes); err != nil {
 			return err
 		}
+		if err := session.CheckResume(screen.Panes); err != nil {
+			return err
+		}
 		if err := ledger.CheckSeat(session, screen.Panes); err != nil {
 			return err
 		}

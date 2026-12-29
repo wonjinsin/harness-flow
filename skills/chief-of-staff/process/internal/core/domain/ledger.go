@@ -1,11 +1,13 @@
 package domain
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"time"
 
 	"cos/internal/pkg/apperror"
+	"cos/internal/pkg/oneline"
 )
 
 // Ledger is every session that cos remembers, in the order they were opened.
@@ -44,9 +46,10 @@ func (l *Ledger) Seat(paneID string, session *Session, now time.Time) {
 }
 
 // MarkOpener remembers which session asked for this one: the one in the pane of the caller, if cos knows one there.
+// The main session can run in a pane where another one was before.
 func (l *Ledger) MarkOpener(session *Session, caller string) {
 	session.Opener = ""
-	if l.Find(caller) != nil {
+	if caller != l.MainPane && l.Find(caller) != nil {
 		session.Opener = caller
 	}
 }
@@ -184,6 +187,7 @@ func (l *Ledger) Numbers(seats Seats) map[string]int {
 type Row struct {
 	Number  int
 	Emoji   string
+	Title   string
 	State   string
 	Why     string
 	Session *Session
@@ -201,20 +205,27 @@ func (l *Ledger) Observe(panes Panes, seats Seats, now time.Time) Rows {
 		number, isOpen := numbers[s.PaneID]
 		if !isOpen {
 			if s.canResume(now) {
-				closed = append(closed, &Row{State: StateClosed, Session: s})
+				closed = append(closed, &Row{Title: s.Title, State: StateClosed, Session: s})
 			}
 			continue
 		}
 		pane := panes.Find(s.PaneID)
 		switch {
-		case pane.Agent != "":
+		case pane.hasClaude():
 			s.Observe(pane, now)
 		case s.State != "" || now.Sub(s.Since) >= comesUp:
 			s.enter(stateExited, "", now)
 		default:
 			continue
 		}
-		open = append(open, &Row{Number: number, Emoji: pane.Emoji, State: s.State, Why: s.Why, Session: s})
+		open = append(open, &Row{
+			Number:  number,
+			Emoji:   pane.Emoji,
+			Title:   cmp.Or(s.Title, oneline.Of(pane.Title)),
+			State:   s.State,
+			Why:     s.Why,
+			Session: s,
+		})
 	}
 	slices.SortFunc(open, func(a, b *Row) int { return a.Number - b.Number })
 	return append(open, closed...)

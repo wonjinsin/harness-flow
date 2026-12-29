@@ -88,6 +88,9 @@ func (s *Session) News(now time.Time) NewsList {
 
 // MarkTold keeps the needs as told, those that still are.
 func (s *Session) MarkTold(ids []string, now time.Time) {
+	if s.isGuest() && !slices.Contains(ids, s.reportNeed().ID) {
+		return
+	}
 	if s.Told == nil {
 		s.Told = map[string]bool{}
 	}
@@ -144,9 +147,8 @@ func (l *Ledger) News(panes Panes, now time.Time) NewsList {
 		if panes.Find(s.PaneID) == nil || s.SessionID == "" {
 			continue
 		}
-		if s.isGuest() && s.ToldAt.IsZero() {
-			needs := Needs{{ID: string(NeedsReport), Kind: NeedsReport}}
-			news = append(news, &News{PaneID: s.PaneID, SessionID: s.SessionID, Needs: needs})
+		if !s.knowsHowToReport() {
+			news = append(news, &News{PaneID: s.PaneID, SessionID: s.SessionID, Needs: Needs{s.reportNeed()}})
 		}
 		news = append(news, s.News(now)...)
 	}
