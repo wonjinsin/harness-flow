@@ -31,6 +31,11 @@ review as if it were absent.
 **Requirements**: one that looks implemented but where the implementation looks
 wrong, or one that is missing as a whole, when nothing says why.
 
+**Removed behavior**: for every line the diff deletes or replaces, name what it
+guaranteed, such as a guard, an error path, or a validation, then find where `TO`
+still guarantees it. When nothing does and the description does not say so, that is
+a finding.
+
 **Correctness**
 
 - Edge cases: empty inputs, nil/undefined, boundary values, concurrent access
@@ -66,11 +71,12 @@ something you already report.
 
 ## Report
 
-Report a defect that this change introduces, at a line in `TO`, that the code you
-read supports. Report it once.
+Report a defect that this change introduces, at a line in `TO`. Report it once.
 
-- NEVER present issues with unfinished research. Don't just flag "this could be
-  nil". Show the call chain that makes it nil.
+- Report every defect for which you can name the input, state, or timing that sets
+  it off and the wrong result. Don't just flag "this could be nil": name what makes
+  it nil. When you could not confirm one step, report it anyway and name that step in
+  `cause`. The lead opens the code and judges it; a defect you leave out is lost.
 - Leave out names, style, wording, anything tooling enforces, and anything that
   comes down to "I would have done it differently".
 - The latest decision wins. The description and later issue comments replace what
