@@ -70,7 +70,7 @@ const isGuess = ({ state, prs }: Worker) =>
 
 /** The minutes after which closing is offered. */
 function quietFor(worker: Worker): number {
-  if (worker.state === 'done') return 5
+  if (worker.state === 'done') return kindOf(worker.kind).isGuest ? Infinity : 5
 
   return turnOf(worker).group === 'mine' && !kindOf(worker.kind).isKept(worker.prs) ? 60 : Infinity
 }

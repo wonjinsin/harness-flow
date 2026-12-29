@@ -59,6 +59,16 @@ func TestSessionProvider_Load(t *testing.T) {
 			t.Errorf("came back as\n%+v; want\n%+v", got, want)
 		}
 	})
+	t.Run("the pane of the main session comes back", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "ledger.json")
+		update(t, path, func(l *domain.Ledger) error {
+			l.MainPane = "w1:p1"
+			return nil
+		})
+		if got := load(t, path).MainPane; got != "w1:p1" {
+			t.Errorf("main pane %q", got)
+		}
+	})
 	t.Run("nothing told is not the same as nobody looked", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "ledger.json")
 		for id, told := range map[string]map[string]bool{"w1:p2": nil, "w1:p3": {}} {
@@ -102,6 +112,7 @@ func fullSession() *domain.Session {
 		Phase: domain.Waiting, Stage: domain.Build, SessionID: "abc", ClosedAt: time.Unix(1000, 0),
 		State: "waiting", Why: "comments", Since: time.Unix(900, 0),
 		Told: map[string]bool{"ci abc": true, "c1": true}, ToldAt: time.Unix(950, 0), Uncommitted: 2,
+		Opener: "w1:p5",
 		Pulls: domain.Pulls{
 			{URL: "https://github.com/me/api/pull/1", State: domain.Unread},
 			{

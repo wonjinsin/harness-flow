@@ -54,17 +54,19 @@ func (r *SessionRepository) Update(ctx context.Context, change func(*domain.Ledg
 	if err != nil {
 		return apperror.Wrap(err, "ledger_not_encoded", "cannot write %s", r.path)
 	}
-	if bytes.Equal(after, before) || before == nil && len(ledger.Sessions) == 0 {
+	if bytes.Equal(after, before) {
 		return nil
 	}
 	return wholefile.Replace(r.path, string(after))
 }
 
-// read returns the ledger with the text it came from; the text is nil when there is no file.
+// read returns the ledger with the text it came from; without a file it is that of an empty one.
 func read(path string) (*domain.Ledger, []byte, error) {
 	text, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return &domain.Ledger{}, nil, nil
+		ledger := &domain.Ledger{}
+		text, err = encode(ledger)
+		return ledger, text, err
 	}
 	if err != nil {
 		return nil, nil, apperror.Wrap(err, "ledger_not_read", "cannot read %s", path)

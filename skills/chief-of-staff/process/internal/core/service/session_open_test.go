@@ -123,6 +123,14 @@ func TestSessionService_Ask(t *testing.T) {
 			t.Errorf("tabs %v", w.labels())
 		}
 	})
+	t.Run("a session remembers the session that opened it", func(t *testing.T) {
+		w := newWorld(t)
+		first := ask(t, w, askFrom(mainPane))
+		second := ask(t, w, askFrom(first))
+		if got := []string{w.ledger.Find(first).Opener, w.ledger.Find(second).Opener}; got[0] != "" || got[1] != first {
+			t.Errorf("opened by %q; want nobody and %s", got, first)
+		}
+	})
 	t.Run("a tab of the user is left alone", func(t *testing.T) {
 		w := newWorld(t)
 		_, _ = w.NewTab(ctx, "w1", "notes")

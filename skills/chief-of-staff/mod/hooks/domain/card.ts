@@ -2,7 +2,7 @@ import type { Pull, Worker } from '../../types'
 import { nameOf } from './need'
 import { FG, GREEN, GROUPS, kindOf, PURPLE, RED, SOFT, turnOf, YELLOW } from './states'
 import type { Turn } from './states'
-import { saysOf, titleOf } from './worker'
+import { isOpen, saysOf, titleOf } from './worker'
 
 /** A few words about a pull request. The color repeats what they say. */
 export type Mark = { text: string; color: string }
@@ -89,7 +89,15 @@ export function stepsOf({ step, prs }: Worker): Step[] {
   })
 }
 
-export function cardOf(worker: Worker, now: number): Card {
+/** Which session asked for this one, by the number it has now. One that is closed or off the board has none. */
+function openedBy({ opener }: Worker, all: Worker[]): string {
+  if (opener === '') return ''
+  const by = all.find(one => one.pane === opener && isOpen(one))
+
+  return by ? `${by.number}번에서 열림` : '다른 세션에서 열림'
+}
+
+export function cardOf(worker: Worker, now: number, all: Worker[]): Card {
   const turn = turnOf(worker)
 
   return {
@@ -97,7 +105,14 @@ export function cardOf(worker: Worker, now: number): Card {
     isTodo: turn.group === 'mine',
     since: sinceOf(worker.since, now),
     title: titleOf(worker),
-    meta: [kindOf(worker.kind).label, worker.repo, [worker.emoji, worker.pane].filter(Boolean).join(' ')].join(' · '),
+    meta: [
+      kindOf(worker.kind).label,
+      worker.repo,
+      [worker.emoji, worker.pane].filter(Boolean).join(' '),
+      openedBy(worker, all),
+    ]
+      .filter(Boolean)
+      .join(' · '),
     says: saysOf(worker),
     uncommitted: worker.uncommitted > 0 && worker.why !== 'uncommitted' ? `커밋 안 한 파일 ${worker.uncommitted}개` : '',
     steps: stepsOf(worker),

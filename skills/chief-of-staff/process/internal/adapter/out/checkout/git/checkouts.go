@@ -50,6 +50,36 @@ func (c *Checkouts) FindOwn(ctx context.Context) (string, error) {
 	return mainCheckout(ctx, c.toolFolder)
 }
 
+func (c *Checkouts) RepoOf(ctx context.Context, folder string) (string, error) {
+	ask := inside(folder, localLimit, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel")
+	result, err := program.Run(ctx, ask)
+	if err != nil {
+		return "", err
+	}
+	if result.ExitCode != 0 {
+		return filepath.Base(folder), nil
+	}
+	shared, top, _ := strings.Cut(strings.TrimSpace(result.Stdout), "\n")
+	if filepath.Base(shared) != ".git" {
+		// A submodule keeps its files inside the repository around it.
+		return filepath.Base(top), nil
+	}
+	return filepath.Base(filepath.Dir(shared)), nil
+}
+
+func (c *Checkouts) IsWithin(_ context.Context, folder, top string) bool {
+	path, err := filepath.Rel(realOf(top), realOf(folder))
+	return err == nil && filepath.IsLocal(path)
+}
+
+// realOf follows the links of a path. One that cannot be followed stays as it is written.
+func realOf(folder string) string {
+	if real, err := filepath.EvalSymlinks(folder); err == nil {
+		return real
+	}
+	return folder
+}
+
 // mainCheckout returns the main checkout of the repository that holds the folder.
 func mainCheckout(ctx context.Context, folder string) (string, error) {
 	shared, err := run(ctx, folder, "rev-parse", "--path-format=absolute", "--git-common-dir")

@@ -59,7 +59,7 @@ func (s *Session) needs(now time.Time) Needs {
 	return needs
 }
 
-// News is what a session has not heard yet about one pull request.
+// News is what a session has not heard yet, about one pull request or, without a URL, about itself.
 type News struct {
 	PaneID    string
 	SessionID string
@@ -88,6 +88,9 @@ func (s *Session) News(now time.Time) NewsList {
 
 // MarkTold keeps the needs as told, those that still are.
 func (s *Session) MarkTold(ids []string, now time.Time) {
+	if s.isGuest() && !slices.Contains(ids, s.reportNeed().ID) {
+		return
+	}
 	if s.Told == nil {
 		s.Told = map[string]bool{}
 	}
@@ -141,9 +144,13 @@ func (l *Ledger) PullsToAsk(panes Panes, now time.Time) []string {
 func (l *Ledger) News(panes Panes, now time.Time) NewsList {
 	news := NewsList{}
 	for _, s := range l.Sessions {
-		if panes.Find(s.PaneID) != nil && s.SessionID != "" {
-			news = append(news, s.News(now)...)
+		if panes.Find(s.PaneID) == nil || s.SessionID == "" {
+			continue
 		}
+		if !s.knowsHowToReport() {
+			news = append(news, &News{PaneID: s.PaneID, SessionID: s.SessionID, Needs: Needs{s.reportNeed()}})
+		}
+		news = append(news, s.News(now)...)
 	}
 	return news
 }

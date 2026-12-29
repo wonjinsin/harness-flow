@@ -90,6 +90,20 @@ func TestSessionService_Reopen(t *testing.T) {
 		})
 		return w, s.PaneID
 	}
+	t.Run("a conversation that goes on in another pane is not opened a second time", func(t *testing.T) {
+		w, before := closed(t)
+		w.openPane(userPane)
+		w.agents[userPane] = &domain.Pane{Agent: "claude", SessionID: "old"}
+		_, err := reopen(w, before)
+		checkError(t, err, "goes_on", "the session of w9:p9 goes on in w1:p20: end it there first")
+		if len(w.started) != 0 || len(w.paneIDs()) != 2 || w.ledger.Find(before) == nil {
+			t.Errorf("started %v; panes %v", w.started, w.paneIDs())
+		}
+		w.agents[userPane].Agent = ""
+		if _, err := reopen(w, before); err != nil {
+			t.Errorf("Reopen() = %v after Claude ended there", err)
+		}
+	})
 	t.Run("reopen resumes the session in a new pane", func(t *testing.T) {
 		w, old := closed(t)
 		id, err := reopen(w, old)
@@ -106,6 +120,14 @@ func TestSessionService_Reopen(t *testing.T) {
 		s := w.ledger.Find(id)
 		if len(w.ledger.Sessions) != 1 || s == nil || !s.ClosedAt.IsZero() {
 			t.Errorf("remembered %+v", w.ledger.Sessions)
+		}
+	})
+	t.Run("a session that main reopens is still the one its opener opened", func(t *testing.T) {
+		w, old := closed(t)
+		w.ledger.Find(old).Opener = "w1:p5"
+		id, _ := reopen(w, old)
+		if got := w.ledger.Find(id).Opener; got != "w1:p5" {
+			t.Errorf("opened by %q; want w1:p5", got)
 		}
 	})
 	t.Run("reopen tells an asked session how to report again", func(t *testing.T) {

@@ -8,6 +8,7 @@ import { tagOf } from '../domain/worker'
 import type { State } from '../state'
 
 const REOPENED = 'reopened'
+const ADD_AGAIN = '현황판에서 뺐다가 다시 등록하면 한 번 더 보내요.'
 
 /** Asks GitHub, and brings what is new to the sessions it is about. One that fails does not stop the others. */
 export async function deliverNews($: EngineInterface, state: State): Promise<void> {
@@ -33,11 +34,11 @@ function tagIn(workers: Worker[], pane: string): string {
 /** cos goes on naming the news until it is marked as told, so that comes last: twice is better than never. */
 async function tell($: EngineInterface, news: News, tag: string): Promise<void> {
   const isDelivered = await send($, news)
-  const what = `${tag} ${nameOf(news.url)} ${labelOf(news)}`
+  const what = [tag, nameOf(news.url), labelOf(news)].filter(Boolean).join(' ')
   $.ui.log(
     isDelivered
       ? `${what} → 세션에 전달했어요.`
-      : `${what} → 세션에 전달하지 못했어요. 직접 확인해주세요. ${news.url}`,
+      : `${what} → 세션에 전달하지 못했어요. ${news.url ? `직접 확인해주세요. ${news.url}` : ADD_AGAIN}`,
   )
   await markTold($, news.pane, news.needs.map(need => need.id))
 }

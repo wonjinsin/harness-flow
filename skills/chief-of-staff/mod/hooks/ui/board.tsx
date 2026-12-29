@@ -43,7 +43,7 @@ export function drawBoard(ui: UI, view: View) {
       {filled.map(section => (
         <Box flexDirection="column" marginTop={1}>
           <ui.Text color={section.color} bold>{`── ${section.label} ${section.members.length} ──`}</ui.Text>
-          {section.members.map(worker => drawCard(ui, worker, cardOf(worker, lookedAt), view))}
+          {section.members.map(worker => drawCard(ui, worker, cardOf(worker, lookedAt, workers), view))}
         </Box>
       ))}
       {filled.length > 0 && empty.length > 0 && (

@@ -25,6 +25,7 @@ export type Worker = {
   title: string
   note: string
   session: string
+  opener: string
   step: number
   uncommitted: number
   prs: Pull[]

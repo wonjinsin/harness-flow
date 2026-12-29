@@ -13,6 +13,7 @@ import (
 // file is the stored form of the ledger. An array keeps the order in which the sessions were opened.
 type file struct {
 	Sessions entries `json:"sessions"`
+	Main     string  `json:"main,omitempty"`
 }
 
 // entry stores a session. Times are seconds since 1970, and a field without a value is left out.
@@ -36,12 +37,13 @@ type entry struct {
 	State       string   `json:"state,omitempty"`
 	Why         string   `json:"why,omitempty"`
 	Since       int64    `json:"since,omitempty"`
+	Opener      string   `json:"opener,omitempty"`
 }
 
 type entries []*entry
 
 func encode(ledger *domain.Ledger) ([]byte, error) {
-	stored := file{Sessions: entries{}}
+	stored := file{Sessions: entries{}, Main: ledger.MainPane}
 	for _, s := range ledger.Sessions {
 		stored.Sessions = append(stored.Sessions, &entry{
 			Pane:        s.PaneID,
@@ -62,6 +64,7 @@ func encode(ledger *domain.Ledger) ([]byte, error) {
 			State:       s.State,
 			Why:         s.Why,
 			Since:       epoch.Seconds(s.Since),
+			Opener:      s.Opener,
 		})
 	}
 	var text bytes.Buffer
@@ -77,7 +80,7 @@ func decode(text []byte) (*domain.Ledger, error) {
 	if err := json.Unmarshal(text, &stored); err != nil {
 		return nil, err
 	}
-	ledger := &domain.Ledger{}
+	ledger := &domain.Ledger{MainPane: stored.Main}
 	for _, e := range stored.Sessions {
 		ledger.Add(e.Pane, &domain.Session{
 			Kind:        e.Kind,
@@ -97,6 +100,7 @@ func decode(text []byte) (*domain.Ledger, error) {
 			State:       e.State,
 			Why:         e.Why,
 			Since:       epoch.Time(e.Since),
+			Opener:      e.Opener,
 		})
 	}
 	return ledger, nil

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"cos/internal/pkg/apperror"
 	"cos/internal/pkg/oneline"
 )
 
@@ -21,6 +22,8 @@ const (
 	Ask    Kind = "ask"
 	Work   Kind = "work"
 	Review Kind = "review"
+	// Added is a session that the user opened without cos and put on the board.
+	Added Kind = "added"
 )
 
 // Everything that differs between the kinds is in this table.
@@ -36,11 +39,14 @@ var kinds = map[Kind]struct {
 	endsWithPull bool
 	// remindsWhenDone makes a report of done tell the session what to do before its last message.
 	remindsWhenDone bool
-	choice          Choice
+	// isGuest means that cos did not open the session: it is followed and never closed or opened again.
+	isGuest bool
+	choice  Choice
 }{
 	Ask:    {takesSeat: true, ownsPulls: true, remindsWhenDone: true},
 	Work:   {ownsPulls: true, hearsOldComments: true, mergeAnswers: true},
 	Review: {takesSeat: true, endsWithPull: true, choice: Choice{Model: "opus", Effort: "xhigh"}},
+	Added:  {isGuest: true},
 }
 
 func (k Kind) RemindsWhenDone() bool { return kinds[k].remindsWhenDone }
@@ -97,7 +103,7 @@ func (p Phase) IsReportable() bool {
 
 func (p Phase) isStage() bool { return p == Design || p == Build || p == InPull }
 
-// Session is one Claude session that cos opened. PaneID names it as long as cos remembers it.
+// Session is one Claude session on the board. PaneID names it as long as cos remembers it.
 type Session struct {
 	PaneID    string
 	Kind      Kind
@@ -121,6 +127,8 @@ type Session struct {
 	// Why says what a waiting session waits for, or how a done one ended. It is empty when the session said it.
 	Why   string
 	Since time.Time
+	// Opener is the pane of the session that asked for this one. It is empty when that was not a session of cos.
+	Opener string
 }
 
 // NewSession makes a session that has not been given a pane yet.
@@ -138,7 +146,7 @@ func (s *Session) Choose(choice Choice) Choice {
 
 // canResume counts from the last change of the state too: a pane can be found gone long after it was.
 func (s *Session) canResume(now time.Time) bool {
-	return s.SessionID != "" && s.isRecent(now) && now.Sub(s.Since) < recalledFor
+	return !s.isGuest() && s.SessionID != "" && s.isRecent(now) && now.Sub(s.Since) < recalledFor
 }
 
 func (s *Session) isRecent(now time.Time) bool {
@@ -164,11 +172,26 @@ func (s *Session) Close(pane *Pane, now time.Time) {
 	}
 }
 
-// Meet keeps the ID of the conversation in the pane. It is not there yet right after Claude started.
+// Meet keeps the ID of the conversation in the pane. It is not there yet right after Claude started, and that of
+// another program names nothing that Claude can go on with.
 func (s *Session) Meet(pane *Pane) {
-	if pane.SessionID != "" {
-		s.SessionID = pane.SessionID
+	if pane.SessionID == "" || pane.Agent != "" && !pane.hasClaude() {
+		return
 	}
+	if s.isGuest() && s.SessionID != "" && s.SessionID != pane.SessionID {
+		s.startOver()
+	}
+	s.SessionID = pane.SessionID
+}
+
+// CheckResume refuses to open a conversation that the user went on with in another pane: Claude would run on it twice.
+func (s *Session) CheckResume(panes Panes) error {
+	for _, p := range panes {
+		if s.SessionID != "" && s.SessionID == p.SessionID && p.hasClaude() {
+			return apperror.Fail("goes_on", "the session of %s goes on in %s: end it there first", s.PaneID, p.ID)
+		}
+	}
+	return nil
 }
 
 // Observe takes in what the terminal shows of an open session.

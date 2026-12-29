@@ -52,6 +52,7 @@ const WORKERS = listOf(
     title: text,
     note: text,
     session: text,
+    opener: text,
     step: number,
     uncommitted: number,
     prs: listOf(PULL),

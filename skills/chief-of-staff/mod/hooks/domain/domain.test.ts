@@ -17,6 +17,7 @@ const workerOf = (changes: Partial<Worker> = {}): Worker => ({
   number: 1,
   emoji: '🚀',
   state: 'working',
+  opener: '',
   ...changes,
 })
 
@@ -80,20 +81,29 @@ describe('card', () => {
   })
 
   test('a card tells what the session is, where it lives and what its user has to do', () => {
-    const card = cardOf(workerOf({ state: 'waiting', note: 'A로 할까요?', title: '[WIP] [api] 로그인' }), 1797500060_000)
+    const card = cardOf(workerOf({ state: 'waiting', note: 'A로 할까요?', title: '[WIP] [api] 로그인' }), 1797500060_000, [])
     expect(card.title).toBe('로그인')
     expect(card.meta).toBe('요청 · web · 🚀 w1:p3')
     expect([card.turn.label, card.says, card.since, card.isTodo]).toEqual(['결정해 주세요', 'A로 할까요?', '1분째', true])
   })
 
+  test('a card names the session that opened it by the number it has now', () => {
+    const opener = workerOf({ number: 3, pane: 'w1:p2' })
+    const metaOf = (workers: Worker[]) => cardOf(workerOf({ opener: 'w1:p2' }), 0, workers).meta
+    expect(metaOf([opener])).toBe('요청 · web · 🚀 w1:p3 · 3번에서 열림')
+    expect(metaOf([{ ...opener, number: null, state: 'closed' }])).toBe('요청 · web · 🚀 w1:p3 · 다른 세션에서 열림')
+    expect(metaOf([])).toBe('요청 · web · 🚀 w1:p3 · 다른 세션에서 열림')
+    expect(cardOf(opener, 0, [opener]).meta).toBe('요청 · web · 🚀 w1:p2')
+  })
+
   test('files left behind and a merge that can be done are told in the report line', () => {
-    const left = cardOf(workerOf({ state: 'waiting', why: 'uncommitted', uncommitted: 2 }), 0)
+    const left = cardOf(workerOf({ state: 'waiting', why: 'uncommitted', uncommitted: 2 }), 0, [])
     expect([left.says, left.uncommitted]).toEqual(['커밋 안 한 파일 2개', ''])
-    expect(cardOf(workerOf({ state: 'ready' }), 0).says).toBe('merge하셔도 돼요')
+    expect(cardOf(workerOf({ state: 'ready' }), 0, []).says).toBe('merge하셔도 돼요')
   })
 
   test('a card shows the files a ticket has not committed even when it waits for something else', () => {
-    const card = cardOf(workerOf({ state: 'waiting', why: 'ci', uncommitted: 3 }), 0)
+    const card = cardOf(workerOf({ state: 'waiting', why: 'ci', uncommitted: 3 }), 0, [])
     expect([card.says, card.uncommitted]).toEqual(['CI 확인해주세요', '커밋 안 한 파일 3개'])
   })
 })
@@ -120,6 +130,13 @@ describe('turns', () => {
     expect(named('sleeping')).toBe('mine: sleeping')
   })
 
+  test('an added session is told apart where cos can do less for it', () => {
+    const named = (state: string) => turnOf({ state, why: '', kind: 'added' })
+    expect(named('waiting').label).toBe('결정해 주세요')
+    expect(named('exited').hint).toBe('그 pane에서 claude --resume으로 이어 가요')
+    expect([named('done').group, named('done').label]).toEqual(['over', '끝났어요'])
+  })
+
   test('in my turn a tool question comes first, then a merge, then the rest, then a stopped session', () => {
     const states = ['idle', 'waiting', 'ready', 'blocked', 'working', 'waiting']
     const sections = sectionsOf(states.map((state, i) => workerOf({ state, number: i + 1, pane: `p${i + 1}` })))
@@ -137,6 +154,15 @@ describe('needs', () => {
 
   test('an approval that can be merged is told with a fixed sentence', () => {
     expect(messageOf({ url: URL, needs: [{ kind: 'ready' }] })).toBe(`Pull request ${URL} can be merged.`)
+  })
+})
+
+describe('added sessions', () => {
+  test('an added session is told how to report in fixed words', () => {
+    const news = { url: '', needs: [{ kind: 'report' }] }
+    expect(messageOf(news)).toMatch('cos status waiting "<')
+    expect(messageOf(news)).not.toMatch('Pull request')
+    expect(labelOf(news)).toBe('보고 방법')
   })
 })
 
@@ -208,6 +234,13 @@ describe('report', () => {
   test('closing is not offered for a session that others or a ticket keep waiting', () => {
     for (const worker of [workerOf({ state: 'author' }), workerOf({ state: 'waiting', kind: 'work' })]) {
       expect(after([worker], [worker], 6000).lines).toEqual([])
+    }
+  })
+
+  test('closing is never offered for a session that cos did not open', () => {
+    for (const state of ['done', 'waiting', 'idle']) {
+      const added = workerOf({ kind: 'added', state })
+      expect(after([added], [added], 6000).lines).toEqual([])
     }
   })
 

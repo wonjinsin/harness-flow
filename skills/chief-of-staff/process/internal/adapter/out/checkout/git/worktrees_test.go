@@ -290,3 +290,74 @@ func TestCheckouts_RemoveWorktree(t *testing.T) {
 		}
 	})
 }
+
+func TestCheckouts_RepoOf(t *testing.T) {
+	t.Parallel()
+	origin, repo := clone(t)
+	checkRepo := func(t *testing.T, folder, want string) {
+		t.Helper()
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if name, err := newCheckouts(repo).RepoOf(ctx, folder); err != nil || name != want {
+			t.Errorf("RepoOf(%s) = %s, %v; want %s", folder, name, err, want)
+		}
+	}
+	t.Run("a folder below the top belongs to the repository", func(t *testing.T) {
+		checkRepo(t, repo+"/docs", "api")
+	})
+	t.Run("a worktree belongs to the repository that it is of", func(t *testing.T) {
+		checkRepo(t, addWorktree(t, repo, "fix").Folder+"/docs", "api")
+	})
+	t.Run("a submodule is a repository of its own", func(t *testing.T) {
+		run(t, repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", origin, "libs/shared")
+		checkRepo(t, repo+"/libs/shared", "shared")
+	})
+	t.Run("a folder in no repository stands for itself", func(t *testing.T) {
+		checkRepo(t, filepath.Dir(repo)+"/notes", "notes")
+	})
+	t.Run("a git that does not answer is no folder without a repository", func(t *testing.T) {
+		stopped, cancel := context.WithCancel(ctx)
+		cancel()
+		if name, err := newCheckouts(repo).RepoOf(stopped, repo); err == nil {
+			t.Errorf("RepoOf() = %s", name)
+		}
+	})
+}
+
+func TestCheckouts_IsWithin(t *testing.T) {
+	t.Parallel()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(root+"/api/fix/docs", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(root+"/api", root+"/link"); err != nil {
+		t.Fatal(err)
+	}
+	for name, one := range map[string]struct {
+		folder, top string
+		want        bool
+	}{
+		"the top itself is within":                     {"/api/fix", "/api/fix", true},
+		"a folder below the top is within":             {"/api/fix/docs", "/api/fix", true},
+		"a top behind a link is the same place":        {"/api/fix/docs", "/link/fix", true},
+		"a folder behind a link is the same place":     {"/link/fix", "/api/fix", true},
+		"a folder above the top is outside":            {"/api", "/api/fix", false},
+		"a folder whose name goes on is outside":       {"/api/fix-2", "/api/fix", false},
+		"a folder that is gone is where its name says": {"/api/fix/gone", "/api/fix", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := newCheckouts(root).IsWithin(ctx, root+one.folder, root+one.top); got != one.want {
+				t.Errorf("IsWithin(%s, %s) = %v", one.folder, one.top, got)
+			}
+		})
+	}
+	t.Run("a pane without a folder is nowhere", func(t *testing.T) {
+		if newCheckouts(root).IsWithin(ctx, "", root) {
+			t.Error("it is within")
+		}
+	})
+}

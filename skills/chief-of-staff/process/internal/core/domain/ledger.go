@@ -1,19 +1,23 @@
 package domain
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"time"
 
 	"cos/internal/pkg/apperror"
+	"cos/internal/pkg/oneline"
 )
 
 // Ledger is every session that cos remembers, in the order they were opened.
 type Ledger struct {
 	Sessions Sessions
+	// MainPane is where the newest main session was opened.
+	MainPane string
 }
 
-// Find returns the session of the pane; nil means that cos did not open the pane.
+// Find returns the session of the pane; nil means that the pane is not on the board.
 func (l *Ledger) Find(paneID string) *Session {
 	for _, s := range l.Sessions {
 		if s.PaneID == paneID {
@@ -32,8 +36,22 @@ func (l *Ledger) Add(paneID string, session *Session) {
 // Seat gives the session a new pane. A session that is opened again moves there and is closed no more.
 func (l *Ledger) Seat(paneID string, session *Session, now time.Time) {
 	l.Sessions = slices.DeleteFunc(l.Sessions, func(s *Session) bool { return s == session })
+	for _, s := range l.Sessions {
+		if s.Opener != "" && s.Opener == session.PaneID {
+			s.Opener = paneID
+		}
+	}
 	session.ClosedAt, session.State, session.Why, session.Since = time.Time{}, "", "", now
 	l.Add(paneID, session)
+}
+
+// MarkOpener remembers which session asked for this one: the one in the pane of the caller, if cos knows one there.
+// The main session can run in a pane where another one was before.
+func (l *Ledger) MarkOpener(session *Session, caller string) {
+	session.Opener = ""
+	if caller != l.MainPane && l.Find(caller) != nil {
+		session.Opener = caller
+	}
 }
 
 func (l *Ledger) Remove(paneID string) {
@@ -81,6 +99,9 @@ func (l *Ledger) Closed(paneID string, panes Panes) (*Session, error) {
 	s := l.Find(paneID)
 	if s != nil && panes.Find(paneID) != nil {
 		return nil, apperror.Fail("still_open", "%s is still open", paneID)
+	}
+	if s != nil && s.isGuest() {
+		return nil, notOurs(paneID)
 	}
 	if s == nil || s.SessionID == "" {
 		return nil, apperror.Fail("no_saved_session", "no saved session for %s", paneID)
@@ -166,6 +187,7 @@ func (l *Ledger) Numbers(seats Seats) map[string]int {
 type Row struct {
 	Number  int
 	Emoji   string
+	Title   string
 	State   string
 	Why     string
 	Session *Session
@@ -183,20 +205,27 @@ func (l *Ledger) Observe(panes Panes, seats Seats, now time.Time) Rows {
 		number, isOpen := numbers[s.PaneID]
 		if !isOpen {
 			if s.canResume(now) {
-				closed = append(closed, &Row{State: StateClosed, Session: s})
+				closed = append(closed, &Row{Title: s.Title, State: StateClosed, Session: s})
 			}
 			continue
 		}
 		pane := panes.Find(s.PaneID)
 		switch {
-		case pane.Agent != "":
+		case pane.hasClaude():
 			s.Observe(pane, now)
 		case s.State != "" || now.Sub(s.Since) >= comesUp:
 			s.enter(stateExited, "", now)
 		default:
 			continue
 		}
-		open = append(open, &Row{Number: number, Emoji: pane.Emoji, State: s.State, Why: s.Why, Session: s})
+		open = append(open, &Row{
+			Number:  number,
+			Emoji:   pane.Emoji,
+			Title:   cmp.Or(s.Title, oneline.Of(pane.Title)),
+			State:   s.State,
+			Why:     s.Why,
+			Session: s,
+		})
 	}
 	slices.SortFunc(open, func(a, b *Row) int { return a.Number - b.Number })
 	return append(open, closed...)

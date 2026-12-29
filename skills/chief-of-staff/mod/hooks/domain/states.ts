@@ -30,13 +30,12 @@ const turn = (group: Group, label: string, hint: string, color: string, rank = 0
   rank,
 })
 
-const WAITING = turn('mine', '결정해 주세요', '세션이 물어봤어요', ORANGE, 2)
 const REVIEW = turn('mine', '리뷰 판단해 주세요', '승인할지, 코멘트를 남길지 정해요', ORANGE, 2)
 
 const BY_STATE: Record<string, Turn> = {
   blocked: turn('mine', '허락해 주세요', '도구 실행을 묻고 있어요', RED, 0),
   ready: turn('mine', 'merge 해도 돼요', 'CI가 통과했고 걸리는 것이 없어요', PINK, 1),
-  waiting: WAITING,
+  waiting: turn('mine', '결정해 주세요', '세션이 물어봤어요', ORANGE, 2),
   idle: turn('mine', '멈췄어요', '말없이 멈췄어요', ORANGE, 3),
   exited: turn('mine', 'Claude가 꺼졌어요', '닫고 다시 열면 이어서 해요', ORANGE, 3),
   working: turn('claude', '작업 중', '기다리면 돼요', CYAN),
@@ -59,9 +58,9 @@ const BY_WHY: Record<string, Turn> = {
  * shown by its code, in my turn so that it is not missed.
  */
 export function turnOf({ state, why, kind }: { state: string; why: string; kind: string }): Turn {
-  if (state === 'waiting') return BY_WHY[why] ?? kindOf(kind).waiting
+  if (state === 'waiting' && BY_WHY[why]) return BY_WHY[why]
 
-  return BY_STATE[state] ?? turn('mine', state, '', SOFT)
+  return kindOf(kind).turns[state] ?? BY_STATE[state] ?? turn('mine', state, '', SOFT)
 }
 
 export const NOTIFY = new Set(['ready', 'waiting', 'blocked', 'done'])
@@ -76,17 +75,25 @@ export const WHY: Record<string, string> = {
 
 type Kind = {
   label: string
-  /** What a waiting session of the kind asks for. */
-  waiting: Turn
+  /** The states that the kind names in its own way. */
+  turns: Record<string, Turn>
   /** Whether it stays open while it waits, however long that takes: work of mine is not over before its merge. */
   isKept: (prs: Pull[]) => boolean
+  /** Whether the user opened it without cos, which then never closes it. */
+  isGuest?: true
+}
+
+const ADDED: Record<string, Turn> = {
+  exited: { ...BY_STATE.exited!, hint: '그 pane에서 claude --resume으로 이어 가요' },
+  done: { ...BY_STATE.done!, label: '끝났어요' },
 }
 
 const KINDS: Record<string, Kind> = {
-  review: { label: '리뷰', waiting: REVIEW, isKept: () => false },
-  ask: { label: '요청', waiting: WAITING, isKept: prs => prs.some(pull => pull.state === 'OPEN') },
-  work: { label: '작업', waiting: WAITING, isKept: () => true },
+  review: { label: '리뷰', turns: { waiting: REVIEW }, isKept: () => false },
+  ask: { label: '요청', turns: {}, isKept: prs => prs.some(pull => pull.state === 'OPEN') },
+  work: { label: '작업', turns: {}, isKept: () => true },
+  added: { label: '직접 연 세션', turns: ADDED, isKept: () => true, isGuest: true },
 }
 
 /** What differs between the kinds. One that this table does not know yet is shown by its code. */
-export const kindOf = (kind: string): Kind => KINDS[kind] ?? { label: kind, waiting: WAITING, isKept: () => false }
+export const kindOf = (kind: string): Kind => KINDS[kind] ?? { label: kind, turns: {}, isKept: () => false }

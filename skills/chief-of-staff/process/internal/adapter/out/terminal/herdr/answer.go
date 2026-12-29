@@ -1,6 +1,7 @@
 package herdr
 
 import (
+	"cmp"
 	"encoding/json"
 
 	"cos/internal/core/domain"
@@ -25,7 +26,11 @@ type pane struct {
 	AgentSession struct {
 		Value string `json:"value"`
 	} `json:"agent_session"`
-	Tokens struct {
+	Title string `json:"terminal_title_stripped"`
+	// Folder is where the shell is, and Foreground where the program that runs in it is.
+	Folder     string `json:"cwd"`
+	Foreground string `json:"foreground_cwd"`
+	Tokens     struct {
 		SessionLabel string `json:"session_label"`
 	} `json:"tokens"`
 }
@@ -41,6 +46,8 @@ func (p *pane) toDomain() *domain.Pane {
 		Agent:       p.Agent,
 		Status:      statuses[p.Status],
 		SessionID:   p.AgentSession.Value,
+		Title:       p.Title,
+		Folder:      cmp.Or(p.Foreground, p.Folder),
 		Emoji:       domain.EmojiOf(p.Tokens.SessionLabel),
 	}
 }

@@ -55,6 +55,8 @@ func (c *CLI) actions() actions {
 		{"ask", `<repo> <file> "<title>" [--model <model>] [--effort <effort>]`, c.ask},
 		{"work", `<repo> <branch> <file> "<title>" [--model <model>] [--effort <effort>]`, c.work},
 		{"review", `<repo> <pull request URL> ["<title>"] [--model <model>] [--effort <effort>]`, c.review},
+		{"add", `<pane> ["<title>"]`, c.add},
+		{"remove", `<number or pane>`, c.remove},
 		{"close", `<number or pane>...`, c.close},
 		{"reopen", `<pane>`, c.reopen},
 		{"focus", `<number or pane> [--release]`, c.focus},
@@ -63,7 +65,7 @@ func (c *CLI) actions() actions {
 		{"check", ``, c.check},
 		{"clean", ``, c.clean},
 		{"told", `<pane> <need id>...`, c.told},
-		{"list", `[--json]`, c.list},
+		{"list", `[--json | --others]`, c.list},
 	}
 }
 

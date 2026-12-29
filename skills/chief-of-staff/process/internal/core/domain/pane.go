@@ -21,7 +21,9 @@ const (
 	PaneBlocked PaneStatus = "blocked"
 )
 
-// Pane is one terminal pane. Agent is empty until Claude runs in it.
+const claude = "claude"
+
+// Pane is one terminal pane. Agent is what the terminal takes the program in it for, and empty when that is none.
 type Pane struct {
 	ID          string
 	TabID       string
@@ -29,9 +31,16 @@ type Pane struct {
 	Agent       string
 	Status      PaneStatus
 	SessionID   string
+	Title       string
+	Folder      string
 	Emoji       string
 	Rect        Rect
 }
+
+func (p *Pane) hasClaude() bool { return p.Agent == claude }
+
+// State names what the pane shows, for a session that is not on the board.
+func (p *Pane) State() string { return cmp.Or(string(p.Status), stateIdle) }
 
 type Panes []*Pane
 
