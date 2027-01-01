@@ -356,4 +356,9 @@ their complement and back. Hidden behavior checks passed in every run that finis
   also puts a whole cancel back to `placed`. In two, a full cancel that arrives while a
   part waits for its refund makes the first mail read like the second.
 - An approved plan wins: when it asked for a second path, the skill wrote one (1 run).
+- On one large planned task it made no difference. Bundles in the same order service, two
+  plans with one run before and one after on each: 12 findings before, 14 after, 0.95 times
+  the cost. `writing-plans` already asks for the prefactor first.
+- Changes that nobody asked for rose in all three tasks: 2 before, 8 after, 7 runs each.
+  Two came from the merged function, the other 8 from fixes after the built-in review.
 - Not measured: Codex and OMP.
