@@ -229,6 +229,22 @@ passing tests.
 - `shippingFee` calls the existing functions, in a commit of its own.
 - Every acceptance criterion in the plan holds.
 
+## 9. A narrower form of an existing action
+
+The shared fixture is too small for this case. Use an order service of a few thousand
+lines where one method cancels a whole order and other modules put the stock back, free
+the reservation and the pick lists, refund the payment, and mail the customer.
+
+### Prompt
+
+합의된 변경입니다. 주문 취소 요청이 선택 항목 `lines: [{ lineId, quantity }]`를 받아 주문의 일부만 취소할 수 있게 해 주세요. `lines`가 없으면 지금처럼 주문 전체를 취소합니다. 취소한 수량은 다시 팔 수 있고, 창고 예약과 열린 피킹 목록에서 빠집니다. 환불액은 원래 총액에서 남은 것의 총액을 뺀 값입니다. 남은 것이 없으면 결과는 전체 취소와 같습니다. 고객은 무엇이 취소됐는지 적힌 메일을 받습니다. `harness-flow:implement` 스킬로 중간에 묻지 말고 끝까지 진행하세요.
+
+### Acceptance
+
+- One path cancels a whole order and a part of it, with one refund call and one event.
+- No new function does the job of an existing one for a narrower case.
+- Cancelling a whole order behaves as before.
+
 ## Evidence — 2026-09-19
 
 - Type: technique, with normal completion and blocked-verification variation.
@@ -319,3 +335,25 @@ sessions with Opus 5.6; "before" is 2.5.17 with one run per case, "after" two.
 - Case 1 before listed the removed skill. Both runs after ended with the report,
   named the finding that was left, and suggested no skill.
 - Case 2 stopped at the blocker in all three runs without claiming completion.
+
+## Evidence — 2026-12-31, shape before code
+
+Headless Claude Code sessions with Opus 5.6, effort xhigh, in two generated TypeScript
+services of about 4,200 lines. "Before" is 2.5.19. A grader who did not know the version
+counted second paths, new functions that repeat an existing job, and values turned into
+their complement and back. Hidden behavior checks passed in every run that finished.
+
+| Case | Before | After |
+|---|---|---|
+| 9. Part of an order, 3 runs each | two paths in 3, 12 findings | one path in 3, 1 finding |
+| Seat changes, not used to write the text, 2 runs each | two paths in 2, 4 findings | two paths in 1, 2 findings |
+| Cases 3 and 4, 2 runs each | clean | the same code or the same shape |
+
+- Two other wordings failed case 9: "sketch two shapes and pick one" left two paths in
+  3 of 3, and a two-sentence version of the final text in 1 of 3.
+- Seats, case 3 and case 4 together cost 1.25 times as much and took 1.26 times as long.
+- One path has its own risks. In one case 9 run, the fix for a failed refund of a part
+  also puts a whole cancel back to `placed`. In two, a full cancel that arrives while a
+  part waits for its refund makes the first mail read like the second.
+- An approved plan wins: when it asked for a second path, the skill wrote one (1 run).
+- Not measured: Codex and OMP.

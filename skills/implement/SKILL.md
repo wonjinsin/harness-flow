@@ -19,6 +19,12 @@ routine check-ins. Preserve unrelated existing work and stay inside scope.
 
 ## Work
 
+Before the first test, find the code that already does this job, or a wider or
+narrower form of it. Settle how that code looks when the new case is one of its
+normal inputs, as if the requirement had been there from the start, and change
+it to that. Add a function only for a job that nothing does yet; do not leave a
+second path for one task.
+
 Order work as small units that each end in a state you can check, and do not
 advance until the current one is green. An ordered task is one unit.
 Without ordered tasks, split the change into units yourself.
@@ -27,8 +33,8 @@ For each unit:
 
 1. Load `harness-flow:test-driven-development` and implement each behavior Red → Green → Refactor.
    For a confirmed bug, turn the reproducer into the first failing test.
-2. Make the smallest change that satisfies the settled requirements.
-   Run focused tests and applicable formatting throughout.
+2. Make the smallest change that reaches that shape and satisfies the settled
+   requirements. Run focused tests and applicable formatting throughout.
 3. Before every commit, load `harness-flow:deslop` again, even if it is already
    loaded, and apply it to the unit's uncommitted changes, new files included,
    instead of the diff against main.
